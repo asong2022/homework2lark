@@ -72,6 +72,11 @@ class CatalogEntry:
     design_intent: str
     diagram_attachment_count: int
 
+    @property
+    def available_for_practice(self) -> bool:
+        # The raw catalog must retain incomplete rows so a retry can repair them.
+        return bool(self.question.strip() and self.source_record_id and self.design_intent.strip())
+
 
 def _json(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
@@ -105,6 +110,35 @@ def _number(value: core.JSONValue, field_name: str) -> int:
     ):
         raise core.SkillError("variant_invalid", f"{field_name} 必须是正整数。")
     return int(value)
+
+
+def resolve_feedback_variant(source: core.BaseRecord, number: int, variants: core.Gateway) -> str:
+    """Only inspect this original's links. A sequence number alone is not an identity."""
+    links = source.fields.get(REVERSE_LINK_FIELD)
+    ids = _link_ids(links)
+    if not isinstance(links, list) or len(ids) != len(links) or not all(ids):
+        raise core.SkillError("variant_invalid", "原题的变式关联不完整，请核对。")
+    matches: list[str] = []
+    for record_id in ids:
+        row = variants.get_record(
+            record_id, (VARIANT_NUMBER_FIELD, SOURCE_LINK_FIELD, SYSTEM_ID_FIELD)
+        )
+        if _number(row.fields.get(VARIANT_NUMBER_FIELD), VARIANT_NUMBER_FIELD) != number:
+            continue
+        stable_id = core._text(row.fields.get(SYSTEM_ID_FIELD))
+        sources = row.fields.get(SOURCE_LINK_FIELD)
+        if (
+            row.record_id != record_id
+            or not stable_id
+            or not isinstance(sources, list)
+            or len(sources) != 1
+            or _link_ids(sources) != (source.record_id,)
+        ):
+            raise core.SkillError("variant_invalid", "变式题缺少稳定 ID 或唯一原题关联。")
+        matches.append(stable_id)
+    if len(matches) != 1:
+        raise core.SkillError("variant_invalid", "该原题下没有唯一匹配的变式序号，请核对。")
+    return matches[0]
 
 
 def _field_definitions() -> list[dict[str, object]]:
@@ -322,12 +356,6 @@ class VariantCatalogService:
     def __init__(self, gateway: VariantCatalogGateway) -> None:
         self.gateway = gateway
 
-    def migrate_inline(self) -> dict[str, core.JSONValue]:
-        raise core.SkillError(
-            "legacy_schema_removed",
-            "旧同行变式字段已完成迁移并删除，不能再次执行 migrate-inline。",
-        )
-
     def write(self, payload: core.GeneratedPayload) -> dict[str, core.JSONValue]:
         requested_stable_ids = [
             stable_variant_id(payload.question_id, variant.question) for variant in payload.variants
@@ -452,10 +480,12 @@ class VariantCatalogService:
         source_ids = {record.record_id: core.question_id(record) for record in questions}
         result: list[dict[str, core.JSONValue]] = []
         for entry in sorted(entries, key=lambda item: (item.source_record_id, item.number)):
+            if not entry.available_for_practice or not source_ids.get(entry.source_record_id):
+                continue
             result.append(
                 {
                     "variantId": entry.stable_id,
-                    "sourceQuestionId": source_ids.get(entry.source_record_id, ""),
+                    "sourceQuestionId": source_ids[entry.source_record_id],
                     "variantNumber": entry.number,
                     "name": entry.name,
                     "question": entry.question,
@@ -513,7 +543,6 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("schema-check")
     commands.add_parser("ensure-schema")
-    commands.add_parser("migrate-inline")
     commands.add_parser("list-available")
     validate = commands.add_parser("validate")
     validate.add_argument("--input", required=True)
@@ -541,8 +570,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
         elif args.command == "ensure-schema":
             data = {"table": VARIANT_TABLE, "created": gateway.ensure_table()}
-        elif args.command == "migrate-inline":
-            data = service.migrate_inline()
         elif args.command == "list-available":
             data = service.list_available()
         elif args.command == "validate":

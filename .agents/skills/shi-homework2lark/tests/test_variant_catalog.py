@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import io
 import sys
 import tempfile
 import unittest
 from collections.abc import Sequence
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL_ROOT / "scripts"
@@ -205,6 +208,27 @@ class MemoryCatalogGateway:
 
 
 class VariantCatalogTests(unittest.TestCase):
+    def test_incomplete_intent_is_repairable_but_excluded_from_both_practice_paths(self):
+        import personal_practice
+
+        gateway = MemoryCatalogGateway()
+        service = variant_catalog.VariantCatalogService(gateway)
+        payload = homework2lark.validate_generated_payload(
+            {
+                "questionId": "problem_alpha",
+                "variants": [{"question": "计算 35×24。", "designIntent": "迁移部分积的意义。"}],
+            }
+        )
+        service.write(payload)
+        gateway.variants.records["v_1"].fields[variant_catalog.DESIGN_INTENT_FIELD] = ""
+        personal = personal_practice.LarkPersonalPracticeGateway(None)
+        personal.catalog = gateway
+        self.assertEqual(service.list_available(), [])
+        self.assertEqual(personal._entries_by_question().get("q_1", ()), ())
+        self.assertEqual(service.write(payload)["reused"], 1)
+        self.assertEqual(len(service.list_available()), 1)
+        self.assertEqual(len(gateway.variants.records), 1)
+
     def test_stable_id_normalizes_whitespace_and_scopes_to_source(self) -> None:
         compact = variant_catalog.stable_variant_id("problem_a", "计算  26×14。")
         spaced = variant_catalog.stable_variant_id("problem_a", "计算\n26×14。")
@@ -227,10 +251,15 @@ class VariantCatalogTests(unittest.TestCase):
         self.assertNotIn("生成备注", names)
 
     def test_legacy_migration_command_is_closed_after_schema_cleanup(self) -> None:
-        service = variant_catalog.VariantCatalogService(MemoryCatalogGateway())
-        with self.assertRaises(homework2lark.SkillError) as captured:
-            service.migrate_inline()
-        self.assertEqual(captured.exception.code, "legacy_schema_removed")
+        with (
+            patch.object(variant_catalog, "VariantCatalogGateway") as gateway,
+            redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as captured,
+        ):
+            variant_catalog.main(["migrate-inline"])
+        self.assertEqual(captured.exception.code, 2)
+        gateway.assert_not_called()
+        self.assertNotIn("migrate-inline", variant_catalog.build_parser().format_help())
 
     def test_write_appends_rows_and_reuses_identical_variants(self) -> None:
         gateway = MemoryCatalogGateway()

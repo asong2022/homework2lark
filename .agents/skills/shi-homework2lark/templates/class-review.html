@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'none'"
+    />
+    <title>班级错情复盘</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --canvas: #eef3f4;
+        --paper: #ffffff;
+        --ink: #1d353b;
+        --muted: #4f666c;
+        --accent: #1f5c6b;
+        --accent-soft: #e4f0f2;
+        --line: #cad7d9;
+        --err: #b83a2d;
+        --err-soft: #fdeceb;
+        --partial: #b06e14;
+        --partial-soft: #fdf4e3;
+        --ok: #216e59;
+        --ok-soft: #e6f4ef;
+        --pending: #5d6a72;
+        --pending-soft: #edf0f2;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font:
+          16px/1.65 system-ui,
+          "Microsoft YaHei",
+          "PingFang SC",
+          sans-serif;
+      }
+      main {
+        max-width: 66rem;
+        margin: 0 auto;
+        padding: clamp(1rem, 3.5vw, 2.5rem);
+      }
+      header {
+        margin-bottom: 1.25rem;
+      }
+      h1 {
+        font-family: "Source Han Serif SC", "Songti SC", Georgia, SimSun, serif;
+        font-weight: 700;
+        font-size: clamp(1.75rem, 4.5vw, 2.55rem);
+        line-height: 1.25;
+        margin: 0 0 0.35rem;
+      }
+      header p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.94rem;
+      }
+      h2 {
+        font-size: 1.12rem;
+        margin: 0;
+        color: var(--accent);
+      }
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.75rem;
+        margin-bottom: 1.25rem;
+      }
+      .kpi-card {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 0.8rem 0.95rem;
+      }
+      .kpi-label {
+        display: block;
+        font-size: 0.84rem;
+        color: var(--muted);
+      }
+      .kpi-value {
+        display: block;
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.3;
+        margin: 0.15rem 0;
+      }
+      .kpi-sub {
+        display: block;
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      .panel {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-top: 4px solid var(--accent);
+        border-radius: 6px;
+        padding: clamp(0.95rem, 2.5vw, 1.4rem);
+        margin-bottom: 1.25rem;
+      }
+      .panel-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        margin-bottom: 0.85rem;
+      }
+      .tabs {
+        display: inline-flex;
+        gap: 0.4rem;
+        flex-wrap: wrap;
+      }
+      button,
+      select {
+        font: inherit;
+        color: var(--ink);
+        min-height: 40px;
+        padding: 0.35rem 0.75rem;
+        border: 1px solid #9ab0b3;
+        border-radius: 5px;
+        background: #ffffff;
+        max-width: 100%;
+      }
+      button {
+        cursor: pointer;
+        font-size: 0.9rem;
+      }
+      button:hover:not(:disabled) {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      button[aria-pressed="true"] {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+        font-weight: 600;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid #2b7b8f;
+        outline-offset: 2px;
+      }
+      .summary-note {
+        margin: 0 0 0.75rem;
+        font-size: 0.86rem;
+        color: var(--muted);
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table.priority-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+      }
+      table.priority-table th,
+      table.priority-table td {
+        border-bottom: 1px solid #dde6e7;
+        padding: 0.6rem 0.55rem;
+        text-align: left;
+        vertical-align: middle;
+      }
+      table.priority-table th {
+        background: #f2f7f7;
+        color: var(--muted);
+        font-size: 0.84rem;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      table.priority-table tbody tr {
+        cursor: pointer;
+      }
+      table.priority-table tbody tr:hover {
+        background: #f4f9fa;
+      }
+      table.priority-table tbody tr.is-active {
+        background: var(--accent-soft);
+      }
+      .row-name {
+        font-weight: 600;
+        overflow-wrap: anywhere;
+        min-width: 11rem;
+      }
+      .row-sub {
+        display: block;
+        font-size: 0.8rem;
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .bar-track {
+        display: flex;
+        height: 10px;
+        min-width: 90px;
+        background: #e4ecef;
+        border-radius: 999px;
+        overflow: hidden;
+        margin-bottom: 0.25rem;
+      }
+      .seg-err {
+        background: var(--err);
+      }
+      .seg-partial {
+        background: var(--partial);
+      }
+      .seg-ok {
+        background: var(--ok);
+      }
+      .obs-text {
+        font-size: 0.8rem;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .num-col {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .filters {
+        display: flex;
+        gap: 0.7rem;
+        flex-wrap: wrap;
+        align-items: end;
+        margin-bottom: 0.9rem;
+      }
+      .filters label {
+        display: grid;
+        gap: 0.2rem;
+        font-size: 0.86rem;
+        color: var(--muted);
+        flex: 1 1 11rem;
+        min-width: 0;
+      }
+      .filter-actions {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      #stats {
+        background: #e2eeee;
+        padding: 0.7rem 0.95rem;
+        border-radius: 5px;
+        margin: 0 0 0.85rem;
+        font-size: 0.92rem;
+      }
+      details.item-card {
+        background: #fbfdfd;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        padding: 0.75rem 1rem;
+        margin: 0.6rem 0;
+        overflow-wrap: anywhere;
+      }
+      details.item-card summary {
+        cursor: pointer;
+        font-weight: 650;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.45rem;
+      }
+      .pill {
+        display: inline-block;
+        padding: 0.06rem 0.46rem;
+        border-radius: 4px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        line-height: 1.5;
+      }
+      .pill-err {
+        background: var(--err-soft);
+        color: var(--err);
+      }
+      .pill-partial {
+        background: var(--partial-soft);
+        color: var(--partial);
+      }
+      .pill-ok {
+        background: var(--ok-soft);
+        color: var(--ok);
+      }
+      .pill-pending {
+        background: var(--pending-soft);
+        color: var(--pending);
+      }
+      .pill-kind {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+      .meta {
+        font-size: 0.86rem;
+        color: var(--muted);
+        margin: 0.45rem 0;
+      }
+      article {
+        border-top: 1px solid #d5e0e2;
+        margin-top: 0.65rem;
+        padding-top: 0.55rem;
+      }
+      article p {
+        margin: 0.3rem 0;
+        white-space: pre-wrap;
+      }
+      .term {
+        font-weight: 700;
+        color: var(--ink);
+      }
+      img.stem-img {
+        display: block;
+        max-width: min(100%, 560px);
+        height: auto;
+        margin: 0.55rem 0;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+      @media (max-width: 760px) {
+        .kpi-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 520px) {
+        main {
+          padding: 0.75rem;
+        }
+        .kpi-grid {
+          grid-template-columns: 1fr;
+        }
+        .filters label {
+          flex-basis: 100%;
+        }
+      }
+      @media print {
+        body {
+          background: #ffffff;
+        }
+        main {
+          max-width: none;
+          padding: 0;
+        }
+        .panel {
+          border-color: #bbb;
+          padding: 0.7rem 0;
+          border-left: 0;
+          border-right: 0;
+        }
+        .filters,
+        .tabs,
+        button {
+          display: none !important;
+        }
+        details.item-card {
+          border: 1px solid #ccc;
+          background: #ffffff;
+        }
+        article,
+        details.item-card {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>班级错情复盘</h1>
+        <p id="batch"></p>
+      </header>
+
+      <section class="kpi-grid" id="kpiGrid" aria-label="批次总览指标"></section>
+
+      <section class="panel" aria-label="再教优先级总览">
+        <div class="panel-head">
+          <h2>再教优先级总览</h2>
+          <div class="tabs" role="group" aria-label="汇总维度">
+            <button type="button" id="tabQuestion" aria-pressed="true">按原题汇总</button>
+            <button type="button" id="tabCause" aria-pressed="false">按目标错因汇总</button>
+          </div>
+        </div>
+        <p class="summary-note">
+          按「错误 + 部分正确」次数降序排列；待核、未观察到作答与缺反馈单列统计，不混入错误统计。点击任意行可联动筛选下方明细。
+        </p>
+        <div class="table-wrap" id="summaryTableWrap"></div>
+      </section>
+
+      <section class="panel" id="detailSection" aria-label="学生作答与教师判断明细">
+        <div class="panel-head">
+          <h2>逐条证据明细（匿名实例编号）</h2>
+          <div class="filter-actions">
+            <button type="button" id="toggleAll">全部展开</button>
+            <button type="button" id="resetFilters">重置筛选</button>
+          </div>
+        </div>
+        <div class="filters">
+          <label>
+            原题
+            <select id="question">
+              <option value="">全部原题</option>
+            </select>
+          </label>
+          <label>
+            目标错因
+            <select id="cause">
+              <option value="">全部错因</option>
+            </select>
+          </label>
+          <label>
+            题目类型
+            <select id="sourceKind">
+              <option value="">原题与变式</option>
+              <option value="original">仅原题</option>
+              <option value="variant">仅变式</option>
+            </select>
+          </label>
+          <label>
+            反馈状态
+            <select id="resultStatus">
+              <option value="">全部状态</option>
+              <option value="needs_reteach">需关注（错误或部分正确）</option>
+              <option value="correct_only">仅正确</option>
+              <option value="uncertain">含待核</option>
+              <option value="not_observed">含未观察到作答</option>
+              <option value="missing">缺反馈</option>
+            </select>
+          </label>
+        </div>
+        <p id="stats" role="status"></p>
+        <div id="items"></div>
+      </section>
+    </main>
+    <script type="application/json" id="data">CLASS_REVIEW_DATA</script>
+    <script>
+      (() => {
+        "use strict";
+        const data = JSON.parse(document.querySelector("#data").textContent);
+        const $ = (id) => document.getElementById(id);
+        const NAMES = {
+          correct: "正确",
+          partial: "部分正确",
+          incorrect: "错误",
+          uncertain: "待核",
+          not_observed: "未观察到作答",
+        };
+        const PILL_CLASS = {
+          correct: "pill pill-ok",
+          partial: "pill pill-partial",
+          incorrect: "pill pill-err",
+          uncertain: "pill pill-pending",
+          not_observed: "pill pill-pending",
+        };
+        let summaryMode = "question";
+        let allExpanded = false;
+
+        function el(tag, text, cls) {
+          const node = document.createElement(tag);
+          if (text != null) node.textContent = text;
+          if (cls) node.className = cls;
+          return node;
+        }
+
+        function tally(rows) {
+          const c = {
+            assigned: rows.length,
+            original: 0,
+            variant: 0,
+            correct: 0,
+            partial: 0,
+            incorrect: 0,
+            uncertain: 0,
+            not_observed: 0,
+            missing: 0,
+          };
+          for (const row of rows) {
+            if (row.variantId) c.variant++;
+            else c.original++;
+            if (!row.attempts.length) c.missing++;
+            for (const a of row.attempts) c[a.result] = (c[a.result] || 0) + 1;
+          }
+          c.observable = c.correct + c.partial + c.incorrect;
+          c.needsReteach = c.incorrect + c.partial;
+          return c;
+        }
+
+        function categoriesOf(row) {
+          return row.categories.length ? row.categories : ["未标注目标错因"];
+        }
+
+        const titles = new Map();
+        for (const row of data.rows) {
+          if (!titles.has(row.questionId) || !row.variantId) {
+            titles.set(row.questionId, row.variantId ? "原题编号 " + row.questionId : row.stem);
+          }
+        }
+        for (const [id, title] of titles) $("question").add(new Option(title, id));
+        for (const c of [...new Set(data.rows.flatMap(categoriesOf))].sort()) {
+          $("cause").add(new Option(c, c));
+        }
+
+        $("batch").textContent =
+          "批次 " +
+          data.batch +
+          " · 已生成练习 " +
+          data.generated +
+          " 人 · 无合格题 " +
+          data.noEligible +
+          " 人" +
+          (data.unlinked ? " · 缺少实例的反馈 " + data.unlinked + " 条" : "") +
+          " · 匿名实例视图（只读离线快照）";
+
+        // Render KPI cards for whole batch.
+        const overall = tally(data.rows);
+        const kpis = [
+          [
+            "已分配练习",
+            overall.assigned + " 题次",
+            "原题 " + overall.original + " · 变式 " + overall.variant,
+          ],
+          [
+            "可观察反馈",
+            overall.observable + " 次",
+            "错误 " + overall.incorrect + " · 部分正确 " + overall.partial + " · 正确 " + overall.correct,
+          ],
+          [
+            "待核 / 未观察",
+            overall.uncertain + overall.not_observed + " 次",
+            "待核 " + overall.uncertain + " · 未观察到作答 " + overall.not_observed,
+          ],
+          [
+            "缺反馈练习",
+            overall.missing + " 道",
+            overall.assigned ? "尚无对应反馈记录的题次" : "本批无可分配题目",
+          ],
+        ];
+        const kpiGrid = $("kpiGrid");
+        for (const [label, value, sub] of kpis) {
+          const card = el("div", null, "kpi-card");
+          card.append(el("span", label, "kpi-label"), el("span", value, "kpi-value"), el("span", sub, "kpi-sub"));
+          kpiGrid.append(card);
+        }
+
+        function buildGroups(mode) {
+          const map = new Map();
+          for (const row of data.rows) {
+            const keys = mode === "question" ? [row.questionId] : categoriesOf(row);
+            for (const key of keys) {
+              if (!map.has(key)) map.set(key, []);
+              map.get(key).push(row);
+            }
+          }
+          const groups = [];
+          for (const [key, groupRows] of map.entries()) {
+            const stats = tally(groupRows);
+            const label = mode === "question" ? titles.get(key) || key : key;
+            const sub =
+              mode === "question"
+                ? "编号 " + key + " · 原题 " + stats.original + " / 变式 " + stats.variant
+                : "原题 " + stats.original + " / 变式 " + stats.variant;
+            groups.push({ key, label, sub, stats });
+          }
+          groups.sort(
+            (a, b) =>
+              b.stats.needsReteach - a.stats.needsReteach ||
+              b.stats.incorrect - a.stats.incorrect ||
+              b.stats.assigned - a.stats.assigned ||
+              a.label.localeCompare(b.label, "zh-CN"),
+          );
+          return groups;
+        }
+
+        function renderSummaryTable() {
+          const wrap = $("summaryTableWrap");
+          wrap.replaceChildren();
+          const groups = buildGroups(summaryMode);
+          if (!groups.length) {
+            wrap.append(el("p", "本批次暂无已分配练习。", "summary-note"));
+            return;
+          }
+          const table = el("table", null, "priority-table");
+          const thead = document.createElement("thead");
+          const headRow = document.createElement("tr");
+          for (const h of [
+            summaryMode === "question" ? "原题" : "目标错因",
+            "分配题次",
+            "可观察结果分布（错 / 部分 / 对）",
+            "待核",
+            "未观察",
+            "缺反馈",
+          ]) {
+            headRow.append(el("th", h));
+          }
+          thead.append(headRow);
+          table.append(thead);
+
+          const tbody = document.createElement("tbody");
+          const activeKey = summaryMode === "question" ? $("question").value : $("cause").value;
+          for (const g of groups) {
+            const tr = document.createElement("tr");
+            if (activeKey && activeKey === g.key) tr.className = "is-active";
+            tr.tabIndex = 0;
+            tr.setAttribute("role", "button");
+            const activate = () => {
+              if (summaryMode === "question") {
+                $("question").value = $("question").value === g.key ? "" : g.key;
+              } else {
+                $("cause").value = $("cause").value === g.key ? "" : g.key;
+              }
+              renderAll();
+              $("detailSection").scrollIntoView({ behavior: "auto", block: "start" });
+            };
+            tr.onclick = activate;
+            tr.onkeydown = (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                activate();
+              }
+            };
+
+            const nameCell = el("td", null, "row-name");
+            nameCell.append(document.createTextNode(g.label), el("span", g.sub, "row-sub"));
+
+            const distCell = document.createElement("td");
+            const track = el("div", null, "bar-track");
+            if (g.stats.observable > 0) {
+              for (const [count, cls] of [
+                [g.stats.incorrect, "seg-err"],
+                [g.stats.partial, "seg-partial"],
+                [g.stats.correct, "seg-ok"],
+              ]) {
+                if (count > 0) {
+                  const seg = el("span", null, cls);
+                  seg.style.width = (count / g.stats.observable) * 100 + "%";
+                  track.append(seg);
+                }
+              }
+            }
+            const obsText = g.stats.observable
+              ? "错 " + g.stats.incorrect + " / 部分 " + g.stats.partial + " / 对 " + g.stats.correct
+              : "暂无可观察反馈";
+            distCell.append(track, el("div", obsText, "obs-text"));
+
+            tr.append(
+              nameCell,
+              el("td", String(g.stats.assigned), "num-col"),
+              distCell,
+              el("td", String(g.stats.uncertain), "num-col"),
+              el("td", String(g.stats.not_observed), "num-col"),
+              el("td", String(g.stats.missing), "num-col"),
+            );
+            tbody.append(tr);
+          }
+          table.append(tbody);
+          wrap.append(table);
+        }
+
+        function matchStatus(row, mode) {
+          if (!mode) return true;
+          if (mode === "missing") return !row.attempts.length;
+          if (mode === "needs_reteach") {
+            return row.attempts.some((a) => a.result === "incorrect" || a.result === "partial");
+          }
+          if (mode === "correct_only") {
+            return row.attempts.length > 0 && row.attempts.every((a) => a.result === "correct");
+          }
+          if (mode === "uncertain") return row.attempts.some((a) => a.result === "uncertain");
+          if (mode === "not_observed") return row.attempts.some((a) => a.result === "not_observed");
+          return true;
+        }
+
+        function addText(container, label, value) {
+          if (!value) return;
+          const p = el("p");
+          p.append(el("span", label + "　", "term"), document.createTextNode(value));
+          container.append(p);
+        }
+
+        function renderDetails() {
+          const q = $("question").value;
+          const cause = $("cause").value;
+          const kind = $("sourceKind").value;
+          const status = $("resultStatus").value;
+
+          const rows = data.rows.filter((r) => {
+            if (q && r.questionId !== q) return false;
+            if (cause && !categoriesOf(r).includes(cause)) return false;
+            if (kind === "original" && r.variantId) return false;
+            if (kind === "variant" && !r.variantId) return false;
+            return matchStatus(r, status);
+          });
+
+          const s = tally(rows);
+          $("stats").textContent =
+            rows.length +
+            " 道已分配练习 · 可观察 " +
+            s.observable +
+            " 次（错误 " +
+            s.incorrect +
+            "，部分正确 " +
+            s.partial +
+            "，正确 " +
+            s.correct +
+            "） · 待核 " +
+            s.uncertain +
+            " 次 · 未观察到作答 " +
+            s.not_observed +
+            " 次 · 缺反馈 " +
+            s.missing +
+            " 道";
+
+          const list = $("items");
+          list.replaceChildren();
+          if (!rows.length) {
+            list.append(el("p", "当前筛选条件下没有对应的练习记录。"));
+            return;
+          }
+
+          for (const row of rows) {
+            const detail = el("details", null, "item-card");
+            detail.open = allExpanded;
+
+            const summary = el("summary");
+            summary.append(el("span", row.instance + " / " + row.item));
+            summary.append(el("span", row.variantId ? "变式" : "原题", "pill pill-kind"));
+            if (!row.attempts.length) {
+              summary.append(el("span", "缺反馈", "pill pill-pending"));
+            } else {
+              const latest = row.attempts[row.attempts.length - 1];
+              summary.append(el("span", NAMES[latest.result] || latest.result, PILL_CLASS[latest.result] || "pill"));
+            }
+            summary.append(document.createTextNode(row.stem));
+            detail.append(summary);
+
+            detail.append(
+              el(
+                "p",
+                "原题 " +
+                  row.questionId +
+                  (row.variantId ? " · 变式 " + row.variantId : "") +
+                  " · 目标错因：" +
+                  categoriesOf(row).join("、"),
+                "meta",
+              ),
+            );
+
+            if (row.image != null) {
+              const img = el("img", null, "stem-img");
+              img.src = data.images[row.image];
+              img.alt = row.imageDescription || "题干图片";
+              detail.append(img);
+            }
+
+            for (const ctx of row.contexts) {
+              const section = el("article");
+              const head =
+                "选题时的分组记录" +
+                (ctx.errorCategory ? " · " + ctx.errorCategory : "") +
+                (ctx.assignmentDate ? " · 原作业 " + ctx.assignmentDate : "");
+              section.append(el("strong", head));
+              addText(section, "组内典型作答", ctx.groupTypicalResponse);
+              addText(section, "可见错误表现", ctx.errorPattern);
+              addText(section, "原有错因说明", ctx.errorCause);
+              addText(section, "选题时状态", ctx.mastery);
+              detail.append(section);
+            }
+
+            if (!row.attempts.length) {
+              detail.append(el("p", "尚无对应反馈。", "meta"));
+            }
+            for (const attempt of row.attempts) {
+              const section = el("article");
+              const head = el("div");
+              head.append(
+                el("span", NAMES[attempt.result] || attempt.result, PILL_CLASS[attempt.result] || "pill"),
+                document.createTextNode(" " + attempt.time + (attempt.mastery ? " · 状态：" + attempt.mastery : "")),
+              );
+              section.append(head);
+              addText(section, "本次作答", attempt.response);
+              addText(section, "批改痕迹", attempt.mark);
+              addText(section, "教师判断", attempt.judgment);
+              detail.append(section);
+            }
+            list.append(detail);
+          }
+        }
+
+        function renderAll() {
+          renderSummaryTable();
+          renderDetails();
+        }
+
+        $("tabQuestion").onclick = () => {
+          summaryMode = "question";
+          $("tabQuestion").setAttribute("aria-pressed", "true");
+          $("tabCause").setAttribute("aria-pressed", "false");
+          renderSummaryTable();
+        };
+        $("tabCause").onclick = () => {
+          summaryMode = "cause";
+          $("tabQuestion").setAttribute("aria-pressed", "false");
+          $("tabCause").setAttribute("aria-pressed", "true");
+          renderSummaryTable();
+        };
+
+        for (const id of ["question", "cause", "sourceKind", "resultStatus"]) {
+          $(id).onchange = renderAll;
+        }
+        $("resetFilters").onclick = () => {
+          for (const id of ["question", "cause", "sourceKind", "resultStatus"]) $(id).value = "";
+          renderAll();
+        };
+        $("toggleAll").onclick = () => {
+          allExpanded = !allExpanded;
+          $("toggleAll").textContent = allExpanded ? "全部收起" : "全部展开";
+          for (const node of document.querySelectorAll("#items details.item-card")) node.open = allExpanded;
+        };
+
+        let folds = [];
+        window.addEventListener("beforeprint", () => {
+          folds = [...document.querySelectorAll("#items details.item-card")].map((node) => [node, node.open]);
+          folds.forEach(([node]) => {
+            node.open = true;
+          });
+        });
+        window.addEventListener("afterprint", () => {
+          folds.forEach(([node, open]) => {
+            node.open = open;
+          });
+          folds = [];
+        });
+
+        renderAll();
+      })();
+    </script>
+  </body>
+</html>

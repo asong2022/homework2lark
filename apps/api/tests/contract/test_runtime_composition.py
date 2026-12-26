@@ -25,6 +25,36 @@ def test_production_defaults_are_manual_framing_and_real_lark_publication() -> N
     assert isinstance(build_problem_publisher(settings), LarkCliProblemPublisher)
 
 
+def test_health_reports_loaded_configuration_without_echoing_private_values(tmp_path) -> None:
+    from fastapi.testclient import TestClient
+
+    from mistake_notebook_api.main import create_app
+
+    options = dict(
+        database_url="sqlite:///:memory:",
+        storage_root=tmp_path,
+        ocr_provider="paddleocr_vl_api",
+        region_detection_provider="yescan",
+        yescan_api_key_id="BACK_example",
+        yescan_api_key="sample-private-setting",
+        lark_base_title="private-title",
+    )
+    revisions = []
+    for token in ("first-example-value", "second-example-value"):
+        settings = Settings(**options, paddleocr_access_token=token)
+        with TestClient(create_app(settings=settings)) as client:
+            response = client.get("/api/v1/health")
+            assert response.status_code == 200
+            health = response.json()
+            assert health["regionDetectionReady"] is True
+            assert health["ocrConfigured"] is True
+            for value in (token, "private-title", "sample-private-setting", "BACK_example"):
+                assert value not in response.text
+            revisions.append(health)
+    assert revisions[0]["runtimeId"] == revisions[1]["runtimeId"]
+    assert revisions[0]["configurationId"] != revisions[1]["configurationId"]
+
+
 @pytest.mark.parametrize(
     ("field", "builder", "expected_code"),
     [

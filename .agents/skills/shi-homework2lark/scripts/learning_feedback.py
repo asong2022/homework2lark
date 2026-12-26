@@ -18,6 +18,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import homework2lark as core  # noqa: E402
+import variant_catalog  # noqa: E402
 
 RESULTS = frozenset(("correct", "partial", "incorrect", "uncertain", "not_observed"))
 MASTERY_OPTIONS = frozenset(("未开始", "练习中", "需再练", "已掌握"))
@@ -47,17 +48,18 @@ class FeedbackEvent:
 
 
 class FeedbackService:
-    def __init__(self, gateway: core.Gateway) -> None:
+    def __init__(self, gateway: core.Gateway, *, variants: core.Gateway | None = None) -> None:
         self.gateway = gateway
+        self.variants = variants
 
     def preview(self, record_id: str, event: FeedbackEvent) -> dict[str, core.JSONValue]:
-        schema, record = self._record(record_id)
-        del schema
-        self._validate_target(record, event)
+        _, record = self._record(record_id)
+        variant_id = self._validate_target(record, event)
         return {
             "eventId": event.event_id,
             "questionId": event.question_id,
             "variantNumber": event.variant_number,
+            "variantId": variant_id,
             "result": event.result,
             "summary": event.summary,
             "mastery": event.mastery,
@@ -73,9 +75,9 @@ class FeedbackService:
         self, record_id: str, event: FeedbackEvent, event_store: str
     ) -> dict[str, core.JSONValue]:
         schema, before = self._record(record_id)
-        self._validate_target(before, event)
+        variant_id = self._validate_target(before, event)
         relative_store, resolved_store = validate_event_store(event_store)
-        appended = append_event_once(resolved_store, event)
+        appended = append_event_once(resolved_store, event, variant_id=variant_id)
         if event.result in {"uncertain", "not_observed"}:
             return {
                 "eventId": event.event_id,
@@ -136,10 +138,14 @@ class FeedbackService:
         core.ensure_source_eligible(record)
         return schema, record
 
-    @staticmethod
-    def _validate_target(record: core.BaseRecord, event: FeedbackEvent) -> None:
+    def _validate_target(self, record: core.BaseRecord, event: FeedbackEvent) -> str | None:
         if core.question_id(record) != event.question_id:
             raise core.SkillError("question_id_mismatch", "反馈的题目 ID 与目标 Base 记录不一致。")
+        if event.variant_number is None:
+            return None
+        if self.variants is None:
+            raise core.SkillError("variant_invalid", "变式反馈需要核对独立变式题表。")
+        return variant_catalog.resolve_feedback_variant(record, event.variant_number, self.variants)
 
 
 def validate_feedback_schema(schema: core.BaseSchema) -> None:
@@ -203,9 +209,9 @@ def validate_feedback_payload(raw: core.JSONValue) -> FeedbackEvent:
     if variant_number is not None and (
         not isinstance(variant_number, int)
         or isinstance(variant_number, bool)
-        or not 1 <= variant_number <= 5
+        or variant_number < 1
     ):
-        raise core.SkillError("invalid_feedback", "variantNumber 必须为空或 1～5。")
+        raise core.SkillError("invalid_feedback", "variantNumber 必须为空或正整数。")
     result = core._require_nonempty_text(obj.get("result"), "result", maximum=30)
     if result not in RESULTS:
         raise core.SkillError("invalid_feedback", "result 取值无效。")
@@ -294,7 +300,7 @@ def validate_event_store(path_value: str) -> tuple[str, Path]:
     return str(path).replace("\\", "/"), resolved
 
 
-def append_event_once(path: Path, event: FeedbackEvent) -> bool:
+def append_event_once(path: Path, event: FeedbackEvent, *, variant_id: str | None) -> bool:
     if path.exists():
         try:
             for line in path.read_text(encoding="utf-8").splitlines():
@@ -304,6 +310,8 @@ def append_event_once(path: Path, event: FeedbackEvent) -> bool:
                 if not isinstance(decoded, dict) or not isinstance(decoded.get("eventId"), str):
                     raise ValueError("invalid event")
                 if decoded["eventId"] == event.event_id:
+                    if decoded.get("variant_id") not in (None, variant_id):
+                        raise core.SkillError("variant_conflict", "该次反馈已关联另一道变式题。")
                     return False
         except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
             raise core.SkillError(
@@ -312,6 +320,8 @@ def append_event_once(path: Path, event: FeedbackEvent) -> bool:
     envelope = {
         "schemaVersion": 1,
         "eventId": event.event_id,
+        # Enrich the evidence without changing the historical anonymous replay key.
+        "variant_id": variant_id,
         **asdict(event),
     }
     try:
@@ -372,12 +382,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "questionId": event.question_id,
             }
         elif args.command in {"preview", "record"}:
+            runner = core.SubprocessRunner(args.lark_cli_command)
             gateway = core.LarkCliGateway(
-                core.SubprocessRunner(args.lark_cli_command),
-                base_title=args.base_title,
-                table_name=args.table_name,
+                runner, base_title=args.base_title, table_name=args.table_name
             )
-            service = FeedbackService(gateway)
+            variants = core.LarkCliGateway(
+                runner, base_title=args.base_title, table_name=variant_catalog.VARIANT_TABLE
+            )
+            service = FeedbackService(gateway, variants=variants)
             if args.command == "preview":
                 result = service.preview(args.record_id, event)
             elif args.command == "record":

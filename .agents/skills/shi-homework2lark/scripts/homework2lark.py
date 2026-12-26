@@ -8,10 +8,9 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -695,9 +694,8 @@ class LarkCliGateway:
 
 
 class Homework2LarkService:
-    def __init__(self, gateway: Gateway, *, clock: Callable[[], datetime] | None = None) -> None:
+    def __init__(self, gateway: Gateway) -> None:
         self.gateway = gateway
-        self.clock = clock or (lambda: datetime.now().astimezone())
 
     def schema_check(self) -> dict[str, JSONValue]:
         schema = self.gateway.schema()
@@ -751,30 +749,6 @@ class Homework2LarkService:
         ensure_source_eligible(record)
         return public_record(record)
 
-    def write(
-        self, record_id: str, payload: GeneratedPayload, *, replace_all: bool
-    ) -> dict[str, JSONValue]:
-        del record_id, payload, replace_all
-        raise SkillError(
-            "independent_variant_catalog_required",
-            "原题同行变式列已删除；请使用 variant_catalog.py write 写入独立变式题表。",
-        )
-
-    def attach_diagram(
-        self, record_id: str, variant_number: int, file_path: str
-    ) -> dict[str, JSONValue]:
-        del record_id, variant_number, file_path
-        raise SkillError(
-            "independent_variant_catalog_required",
-            "请通过 variant_catalog.py write 将题图上传到独立变式题记录。",
-        )
-
-    def list_available(self) -> list[dict[str, JSONValue]]:
-        raise SkillError(
-            "independent_variant_catalog_required",
-            "请使用 variant_catalog.py list-available 读取独立变式题表。",
-        )
-
     def download_images(self, record_id: str, output_dir: str) -> dict[str, JSONValue]:
         self._validated_schema()
         relative = validate_relative_directory(output_dir)
@@ -785,14 +759,6 @@ class Homework2LarkService:
         schema = self.gateway.schema()
         validate_schema(schema)
         return schema
-
-    @staticmethod
-    def _verify_source_unchanged(source_snapshot: dict[str, JSONValue], after: BaseRecord) -> None:
-        for name, expected in source_snapshot.items():
-            if not _json_equal(after.fields.get(name), expected):
-                raise SkillError(
-                    "source_changed", "原题字段在写回过程中发生变化，请停止并人工检查。"
-                )
 
 
 def validate_schema(schema: BaseSchema) -> None:
@@ -925,14 +891,6 @@ def ensure_source_eligible(record: BaseRecord, *, allow_attention: bool = False)
         raise SkillError("source_incomplete", "原题既没有完整文本，也没有题目图片。")
 
 
-def stored_variants(record: BaseRecord) -> tuple[Variant, ...]:
-    del record
-    raise SkillError(
-        "independent_variant_catalog_required",
-        "同行变式列已删除；请从独立变式题表读取。",
-    )
-
-
 def public_record(record: BaseRecord) -> dict[str, JSONValue]:
     linked_variants = record.fields.get(REVERSE_VARIANT_LINK_FIELD)
     populated = len(linked_variants) if isinstance(linked_variants, list) else 0
@@ -958,8 +916,6 @@ def public_record(record: BaseRecord) -> dict[str, JSONValue]:
         "needsManualAttention": needs_attention,
         "selected": populated == 0 and not needs_attention,
         "storedVariantCount": populated,
-        "diagramRequiredCount": 0,
-        "diagramReadyCount": 0,
     }
 
 
@@ -1151,7 +1107,9 @@ def _compact_json(value: JSONValue | dict[str, JSONValue]) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Feishu Base elementary-math variant workflow")
+    parser = argparse.ArgumentParser(
+        description="读取飞书原题与校验变式输入；变式写入、题图和组卷读取使用 variant_catalog.py。"
+    )
     parser.add_argument(
         "--base-title",
         default=os.environ.get("SHI_HOMEWORK2LARK_BASE_TITLE", DEFAULT_BASE_TITLE),
@@ -1171,18 +1129,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     validate_parser = subparsers.add_parser("validate")
     validate_parser.add_argument("--input", required=True)
-
-    write_parser = subparsers.add_parser("write")
-    write_parser.add_argument("--record-id", required=True)
-    write_parser.add_argument("--input", required=True)
-    write_parser.add_argument("--replace-all", action="store_true")
-
-    attach_parser = subparsers.add_parser("attach-diagram")
-    attach_parser.add_argument("--record-id", required=True)
-    attach_parser.add_argument("--variant", required=True, type=int)
-    attach_parser.add_argument("--file", required=True)
-
-    subparsers.add_parser("list-available")
 
     download_parser = subparsers.add_parser("download-images")
     download_parser.add_argument("--record-id", required=True)
@@ -1215,13 +1161,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = service.list_selected()
             elif args.command == "get":
                 result = service.get(question_id=args.question_id, record_id=args.record_id)
-            elif args.command == "write":
-                payload = validate_generated_payload(load_json_input(args.input))
-                result = service.write(args.record_id, payload, replace_all=args.replace_all)
-            elif args.command == "attach-diagram":
-                result = service.attach_diagram(args.record_id, args.variant, args.file)
-            elif args.command == "list-available":
-                result = service.list_available()
             elif args.command == "download-images":
                 result = service.download_images(args.record_id, args.output_dir)
             else:

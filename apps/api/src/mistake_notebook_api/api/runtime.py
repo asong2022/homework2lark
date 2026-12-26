@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 from dataclasses import dataclass
 
 from sqlalchemy import Engine
@@ -45,6 +46,15 @@ class Runtime:
     ocr_provider: OCRProvider
     region_detection_provider: ProblemRegionDetectionProvider
     problem_publisher: ProblemPublisher
+
+    @property
+    def ocr_configured(self) -> bool:
+        # Local health_check loads inference weights. Health probes must stay offline.
+        if isinstance(self.ocr_provider, PaddleOCRProvider):
+            return all(
+                importlib.util.find_spec(name) is not None for name in ("paddle", "paddleocr")
+            )
+        return self.ocr_provider.health_check().available
 
     def asset_service(self) -> AssetService:
         return AssetService(

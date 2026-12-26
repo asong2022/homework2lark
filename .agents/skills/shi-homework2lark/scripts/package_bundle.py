@@ -12,7 +12,7 @@ from typing import Any
 
 from doctor import BundleContractError, load_bundle
 
-TEXT_SUFFIXES = {".json", ".md", ".ps1", ".py", ".txt", ".yaml", ".yml"}
+TEXT_SUFFIXES = {".html", ".json", ".md", ".ps1", ".py", ".txt", ".yaml", ".yml"}
 PRIVATE_PATH_PATTERNS = (
     re.compile(r"(?i)C:[\\/]+Users[\\/]+Administrator(?:[\\/]|\b)"),
     re.compile(r"(?i)E:[\\/]+Documents[\\/]+code[\\/]+作业试卷错题本(?:[\\/]|\b)"),
@@ -57,24 +57,41 @@ def collect_files(skill_dir: Path, manifest: dict[str, Any]) -> list[Path]:
     return relative_files
 
 
+def _text_findings(name: str, data: bytes) -> list[dict[str, str]]:
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise PackageError(f"text resource is not UTF-8: {name}") from exc
+    checks = (
+        ("private_absolute_path", PRIVATE_PATH_PATTERNS),
+        ("possible_credential", SECRET_PATTERNS),
+    )
+    return [
+        {"file": name, "reason": reason}
+        for reason, patterns in checks
+        if any(pattern.search(text) for pattern in patterns)
+    ]
+
+
 def scan_private_content(skill_dir: Path, files: list[Path]) -> list[dict[str, str]]:
-    findings: list[dict[str, str]] = []
-    for relative in files:
-        if relative.suffix.lower() not in TEXT_SUFFIXES:
-            continue
-        try:
-            text = (skill_dir / relative).read_text(encoding="utf-8")
-        except UnicodeDecodeError as exc:
-            raise PackageError(f"text resource is not UTF-8: {relative.as_posix()}") from exc
-        for pattern in PRIVATE_PATH_PATTERNS:
-            if pattern.search(text):
-                findings.append({"file": relative.as_posix(), "reason": "private_absolute_path"})
-                break
-        for pattern in SECRET_PATTERNS:
-            if pattern.search(text):
-                findings.append({"file": relative.as_posix(), "reason": "possible_credential"})
-                break
-    return findings
+    return [
+        item
+        for relative in files
+        if relative.suffix.lower() in TEXT_SUFFIXES
+        for item in _text_findings(relative.as_posix(), (skill_dir / relative).read_bytes())
+    ]
+
+
+def _reject_private_content(findings: list[dict[str, str]]) -> None:
+    if findings:
+        reasons = ", ".join(f"{item['file']}:{item['reason']}" for item in findings)
+        raise PackageError(f"private-content scan failed: {reasons}")
+
+
+def distribution_files(skill_dir: Path, manifest: dict[str, Any]) -> list[Path]:
+    files = collect_files(skill_dir, manifest)
+    _reject_private_content(scan_private_content(skill_dir, files))
+    return files
 
 
 def _write_entry(archive: zipfile.ZipFile, name: str, data: bytes) -> None:
@@ -115,11 +132,7 @@ def build_package(skill_dir: Path, output: Path, *, overwrite: bool = False) -> 
         raise PackageError("package output already exists")
 
     manifest = load_bundle(skill_dir)
-    files = collect_files(skill_dir, manifest)
-    findings = scan_private_content(skill_dir, files)
-    if findings:
-        reasons = ", ".join(f"{item['file']}:{item['reason']}" for item in findings)
-        raise PackageError(f"private-content scan failed: {reasons}")
+    files = distribution_files(skill_dir, manifest)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_name(f".{output.name}.tmp")
@@ -173,6 +186,10 @@ def verify_package(
             if manifest_name not in names:
                 raise PackageError("package bundle.json is missing")
             archived_manifest = json.loads(archive.read(manifest_name).decode("utf-8"))
+            for member in parsed:
+                if member.suffix.lower() in TEXT_SUFFIXES:
+                    name = member.as_posix()
+                    _reject_private_content(_text_findings(name, archive.read(name)))
     except (OSError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise PackageError("package is unreadable") from exc
 

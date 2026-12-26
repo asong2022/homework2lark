@@ -219,14 +219,6 @@ class SQLAlchemyRegionDetectionRepository:
         model = self._session.get(RegionCandidateModel, candidate_id)
         return _candidate(model) if model else None
 
-    def list_candidates(self, run_id: str) -> list[RegionCandidate]:
-        models = self._session.scalars(
-            select(RegionCandidateModel)
-            .where(RegionCandidateModel.detection_run_id == run_id)
-            .order_by(RegionCandidateModel.reading_order, RegionCandidateModel.id)
-        ).all()
-        return [_candidate(model) for model in models]
-
 
 class SQLAlchemyProblemRepository:
     def __init__(self, session: Session) -> None:

@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import copy
 import importlib
+import io
 import sys
 import tempfile
 import unittest
 from collections.abc import Sequence
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL_ROOT / "scripts"
@@ -223,21 +226,18 @@ class Homework2LarkTests(unittest.TestCase):
                 }
             )
 
-    def test_legacy_same_row_commands_are_explicitly_disabled(self) -> None:
-        payload = homework2lark.validate_generated_payload(
-            {
-                "questionId": "problem_alpha",
-                "variants": [{"question": "题目", "designIntent": "意图"}],
-            }
-        )
-        for operation in (
-            lambda: self.service.write("rec_1", payload, replace_all=False),
-            lambda: self.service.attach_diagram("rec_1", 1, "figure.png"),
-            self.service.list_available,
-        ):
-            with self.assertRaises(homework2lark.SkillError) as captured:
-                operation()
-            self.assertEqual(captured.exception.code, "independent_variant_catalog_required")
+    def test_retired_commands_are_rejected_before_any_base_access(self) -> None:
+        for command in ("write", "attach-diagram", "list-available"):
+            with (
+                self.subTest(command=command),
+                patch.object(homework2lark, "LarkCliGateway") as gateway,
+                redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as captured,
+            ):
+                homework2lark.main([command])
+            self.assertEqual(captured.exception.code, 2)
+            gateway.assert_not_called()
+            self.assertNotIn(command, homework2lark.build_parser().format_usage())
 
     def test_source_eligibility_requires_a_local_revision(self) -> None:
         record = self.gateway.records["rec_1"].fields

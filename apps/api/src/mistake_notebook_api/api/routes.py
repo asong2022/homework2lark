@@ -24,6 +24,7 @@ from mistake_notebook_api.api.schemas import (
 )
 from mistake_notebook_api.application.images import NormalizedBoundingBox
 from mistake_notebook_api.application.services import RegionSelectionInput
+from mistake_notebook_api.config import configuration_identity, runtime_identity
 
 _ERROR_DESCRIPTIONS = {
     400: "HTTP 请求或上传表单格式错误。",
@@ -89,7 +90,7 @@ def get_asset(request: Request, asset_id: str) -> SourceAssetResponse:
     "/assets/{asset_id}/problems",
     response_model=AssetProblemCollectionResponse,
     summary="读取这张来源页中的全部错题",
-    tags=["题目审核"],
+    tags=["题目记录"],
     responses=_error_responses(404),
 )
 def list_asset_problems(
@@ -274,12 +275,13 @@ def health(request: Request) -> HealthResponse:
     runtime = _runtime(request)
     with runtime.engine.connect() as connection:
         connection.execute(text("SELECT 1"))
-    from mistake_notebook_api.config import runtime_identity
-
     return HealthResponse(
         status="ok",
         database="ok",
         ocr_provider=runtime.ocr_provider.name,
         region_detection_provider=runtime.region_detection_provider.name,
         runtime_id=runtime_identity(runtime.settings),
+        configuration_id=configuration_identity(runtime.settings),
+        region_detection_ready=runtime.region_detection_provider.health_check().available,
+        ocr_configured=runtime.ocr_configured,
     )

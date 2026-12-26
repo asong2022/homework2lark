@@ -53,9 +53,10 @@ class PackageBundleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             copied_root = Path(temp_dir) / "skill"
             shutil.copytree(SKILL_ROOT, copied_root)
-            copied_skill = copied_root / "SKILL.md"
-            normalized = copied_skill.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-            copied_skill.write_bytes(normalized.replace(b"\n", b"\r\n"))
+            for resource in ("SKILL.md", "templates/class-review.html"):
+                copied_file = copied_root / resource
+                normalized = copied_file.read_bytes().replace(b"\r\n", b"\n")
+                copied_file.write_bytes(normalized.replace(b"\n", b"\r\n"))
             original_package = Path(temp_dir) / "original.skill"
             copied_package = Path(temp_dir) / "copied.skill"
 
@@ -90,6 +91,31 @@ class PackageBundleTests(unittest.TestCase):
 
             with self.assertRaisesRegex(package_bundle.PackageError, "already exists"):
                 package_bundle.build_package(SKILL_ROOT, output)
+
+    def test_verify_also_checks_html_added_after_packaging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "edited.skill"
+            package_bundle.build_package(SKILL_ROOT, output)
+            with zipfile.ZipFile(output, "a") as archive:
+                archive.writestr("shi-homework2lark/templates/extra.html", "api_key=" + "x" * 24)
+            with self.assertRaisesRegex(package_bundle.PackageError, "possible_credential"):
+                package_bundle.verify_package(output)
+
+    def test_html_template_with_private_content_blocks_distribution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "skill"
+            shutil.copytree(SKILL_ROOT, root)
+            secret = "x" * 23
+            (root / "templates/class-review.html").write_text(
+                f"<script>api_key='{secret}'</script>", encoding="utf-8"
+            )
+            output = Path(tmp) / "output.skill"
+            with self.assertRaisesRegex(
+                package_bundle.PackageError, "possible_credential"
+            ) as error:
+                package_bundle.build_package(root, output)
+            self.assertNotIn(secret, str(error.exception))
+            self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":

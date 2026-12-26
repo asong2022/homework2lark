@@ -25,7 +25,7 @@ For every changed field, trace both write and read directions through this whole
 | Vendor result → OCR contract | OCR adapter | Preserve raw JSON-safe output and expose normalized text/blocks |
 | Database rows → public record | normalized-record assembler | Skill never infers joins or current versions |
 | Error → teacher message | API error mapper + Skill client | Stable code and safe Chinese message; no vendor/path/secret leakage |
-| Current revision → publication eligibility | publication service | Require a same-region non-empty revision plus complete source/crop/OCR lineage |
+| Current revision → publication eligibility | publication service | Require a same-region non-empty revision plus source/crop and declared recognition lineage; AI/teacher sources may omit OCR |
 
 ## Failure Walkthrough
 

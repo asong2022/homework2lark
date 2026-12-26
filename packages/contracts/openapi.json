@@ -137,10 +137,18 @@
       },
       "HealthResponse": {
         "properties": {
+          "configurationId": {
+            "title": "Configurationid",
+            "type": "string"
+          },
           "database": {
             "const": "ok",
             "title": "Database",
             "type": "string"
+          },
+          "ocrConfigured": {
+            "title": "Ocrconfigured",
+            "type": "boolean"
           },
           "ocrProvider": {
             "title": "Ocrprovider",
@@ -149,6 +157,10 @@
           "regionDetectionProvider": {
             "title": "Regiondetectionprovider",
             "type": "string"
+          },
+          "regionDetectionReady": {
+            "title": "Regiondetectionready",
+            "type": "boolean"
           },
           "runtimeId": {
             "title": "Runtimeid",
@@ -165,7 +177,10 @@
           "database",
           "ocrProvider",
           "regionDetectionProvider",
-          "runtimeId"
+          "runtimeId",
+          "configurationId",
+          "regionDetectionReady",
+          "ocrConfigured"
         ],
         "title": "HealthResponse",
         "type": "object"
@@ -1691,7 +1706,7 @@
         },
         "summary": "读取这张来源页中的全部错题",
         "tags": [
-          "题目审核"
+          "题目记录"
         ]
       }
     },

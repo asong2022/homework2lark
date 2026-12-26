@@ -20,6 +20,22 @@ SPEC.loader.exec_module(publish_bundle)
 
 
 class PublishBundleTests(unittest.TestCase):
+    def test_private_html_cannot_replace_an_installed_copy(self) -> None:
+        import shutil
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "source"
+            shutil.copytree(SKILL_ROOT, source)
+            (source / "templates/class-review.html").write_text(
+                "api_key=" + "x" * 24, encoding="utf-8"
+            )
+            target = root / "skills"
+            target.mkdir()
+            with self.assertRaisesRegex(publish_bundle.PackageError, "possible_credential"):
+                publish_bundle.sync_to_root(source, target, kind="test")
+            self.assertEqual(list(target.iterdir()), [])
+
     def test_sync_replaces_only_named_skill_and_verifies_hashes(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             target_root = Path(temp_dir) / "skills"

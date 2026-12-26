@@ -27,13 +27,10 @@ storage/crops/*
 storage/provider-evidence/*
 !storage/provider-evidence/.gitkeep
 
-# Practice outputs and local artifacts: real batches carry student names and
-# numbers in manifest/selection/CSV. Only anonymized samples and the packaged
-# skill bundle may enter Git.
+# Practice outputs and local artifacts can contain student names and numbers.
+# Only the packaged Skill directory is tracked under artifacts.
 artifacts/*
 !artifacts/skills/
-!artifacts/daily-practice-template/
-!artifacts/personal-practice-sample/
 output/
 tmp/
 .codex-remote-attachments/
@@ -54,17 +51,19 @@ tmp/
 Thumbs.db
 *.swp
 
+# Untracked build outputs from pre-3.0 local checkouts
+/node_modules/
+/apps/web/.next/
+/apps/web/node_modules/
+/apps/web/playwright-report/
+/apps/web/test-results/
+/apps/web/*.tsbuildinfo
+/.playwright-cli/
+
 # Private teacher inputs and generated outputs
-.codex-remote-attachments/
 .shi-homework2lark/
 quark-wrongbook-state*.json
 .agents/skills/*-workspace/
-artifacts/auth/
-artifacts/class-*-practice-*/
-artifacts/daily-practice-*/
-artifacts/personal-practice-*/
-output/
-tmp/
 private-inputs/
 snapshot.tar
 

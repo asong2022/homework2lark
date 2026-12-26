@@ -41,6 +41,7 @@ python -X utf8 .agents/skills/shi-homework2lark/scripts/onboarding.py --repo-roo
 | `install_runtime` | 安装 uv、lark-cli 和 API 依赖；执行 `uv sync --directory apps/api --no-dev --extra documents --inexact` |
 | `prepare_runtime` | 由 AI 执行 `onboarding.py --repo-root . prepare`，完成迁移、隐藏后台启动与健康/身份探测 |
 | `inspect_runtime` | 让 AI 检查已有对应服务，不按端口盲目终止其他程序 |
+| `restart_runtime` | 本仓库的服务还在使用旧配置。确认进程归属后重启该服务，再执行 `prepare` 和 `verify`，不要按端口强制关闭程序 |
 | `configure_ocr` | 只询问 PaddleOCR/AI Studio Token，再走安全配置命令 |
 | `authorize_lark` | 安装 `@larksuite/cli` 后执行 `lark-cli auth login`，让教师完成一次用户授权 |
 | `init_base` | 用内置空白模板创建 Base |
@@ -92,7 +93,7 @@ python -X utf8 .agents/skills/shi-homework2lark/scripts/onboarding.py --repo-roo
 python -X utf8 .agents/skills/shi-homework2lark/scripts/onboarding.py --repo-root . verify
 ```
 
-`verify` 只读检查迁移、服务身份、飞书与 Base，不自动改数据。服务未就绪时由 AI 先执行，再重跑 verify：
+`verify` 只读检查迁移、服务身份、实际加载的配置、飞书与 Base。只有 `capabilities.realChatDetectionReady=true` 时才使用自动候选，其他情况可用人工框题或单题截图。OCR 按运行服务报告判断。若返回 `prepare_runtime`，先执行以下命令，再重跑 verify。
 
 ```powershell
 python -X utf8 .agents/skills/shi-homework2lark/scripts/onboarding.py --repo-root . prepare

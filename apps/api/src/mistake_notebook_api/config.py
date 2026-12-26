@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -19,7 +20,6 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_env: str = "development"
     database_url: str = f"sqlite:///{(REPOSITORY_ROOT / 'data' / 'mistake-notebook.db').as_posix()}"
     storage_root: Path = REPOSITORY_ROOT / "storage"
     max_upload_bytes: int = Field(default=15 * 1024 * 1024, gt=0)
@@ -58,3 +58,15 @@ def runtime_identity(settings: Settings) -> str:
     """Identify this local runtime without exposing paths or database credentials."""
     value = f"recognition-v1\0{os.path.normcase(str(REPOSITORY_ROOT))}\0{settings.database_url}"
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:24]
+
+
+def configuration_identity(settings: Settings) -> str:
+    """Compare effective startup settings, including rotations masked by SecretStr."""
+    # Use the immutable-at-startup values in both processes. Reading .env again
+    # in the server would describe a future restart, not its loaded adapters.
+    values = {
+        key: value.get_secret_value() if isinstance(value, SecretStr) else value
+        for key, value in settings.model_dump().items()
+    }
+    encoded = json.dumps(values, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()[:24]

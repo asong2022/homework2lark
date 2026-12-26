@@ -18,6 +18,7 @@ if SPEC is None or SPEC.loader is None:
 retry = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = retry
 SPEC.loader.exec_module(retry)
+import retry_evidence  # noqa: E402
 
 
 def manifest(instance: str = "S001", name: str = "学生甲", number: str = "01") -> dict:
@@ -76,6 +77,73 @@ def observations() -> dict:
 
 
 class RetryBatchTests(unittest.TestCase):
+    def test_distributed_230_plan_and_mixed_logs_replay_once(self):
+        # Frozen first item from 3e667ad's .skill using manifest() and observations().
+        old_id = "retry_092e76b3e9d68220c876eb01"
+        old = {
+            "eventId": old_id,
+            "batch_code": "20260715-01",
+            "instance_code": "S001",
+            "page_number": 1,
+            "item_code": "R01",
+            "question_id": "problem_one",
+            "variant_id": None,
+            "student_name": "学生甲",
+            "student_number": "01",
+            "observed_response": "70",
+            "mark_evidence": "红笔打叉",
+            "result": "incorrect",
+            "teacher_judgment": "",
+            "mastery": "需再练",
+            "observed_at": "2026-07-15T20:00:00+08:00",
+        }
+        projection = {
+            "eventId": old_id,
+            "questionId": "problem_one",
+            "variantId": None,
+            "studentName": "学生甲",
+            "result": "incorrect",
+            "mastery": "需再练",
+            "summary": "本次再练仍有错误，需要继续针对原有问题练习。",
+            "needsHuman": False,
+        }
+        plan = {
+            "schemaVersion": "retry-feedback-plan-v1",
+            "status": "prepared",
+            "eventCount": 1,
+            "needsHumanCount": 0,
+            "events": [old],
+            "baseProjections": [projection],
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "manifest.json"
+            path.write_text(json.dumps(manifest()), encoding="utf-8")
+            raw = observations()
+            raw["pages"][0]["items"].pop()
+            current = retry.build_plan(path, raw)
+            self.assertEqual(retry.validate_plan(plan), current)
+            self.assertEqual(old["eventId"], old_id)
+            log = Path(temp) / "events.jsonl"
+            legacy = json.dumps({"schemaVersion": retry.EVENT_VERSION, **old}) + "\n"
+            log.write_text(legacy, encoding="utf-8")
+            original = log.read_bytes()
+            self.assertEqual(retry.append_events(current, log), (0, 1))
+            self.assertEqual(log.read_bytes(), original)
+            # Some installations have already appended both generations of the same fact.
+            modern = {"schemaVersion": retry.EVENT_VERSION, **current["events"][0]}
+            log.write_text(legacy + json.dumps(modern) + "\n", encoding="utf-8")
+            self.assertEqual(len(retry_evidence.load_events(log)), 1)
+            raw["pages"][0]["items"][0]["observedResponse"] = "71"
+            self.assertEqual(retry.append_events(retry.build_plan(path, raw), log), (1, 0))
+            self.assertEqual(len(retry_evidence.load_events(log)), 2)
+            self.assertEqual(retry.append_events(plan, log), (0, 1))
+        with self.assertRaises(retry.RetryBatchError):
+            retry.validate_plan({**plan, "events": [{**old, "student_name": "学生乙"}]})
+        with self.assertRaises(retry.RetryBatchError):
+            retry.validate_plan({**plan, "baseProjections": [{**projection, "eventId": "x"}]})
+        with self.assertRaises(retry.RetryBatchError):
+            retry.validate_plan({**current, "events": [old]})
+
     def test_personal_feedback_targets_private_history_not_shared_group_mastery(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "manifest.json"

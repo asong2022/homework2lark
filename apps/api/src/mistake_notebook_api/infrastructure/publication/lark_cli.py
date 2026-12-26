@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import ClassVar, Protocol
+from typing import Protocol
 
 from mistake_notebook_api.domain.errors import JsonValue
 from mistake_notebook_api.domain.publication import (
@@ -85,38 +85,6 @@ class SubprocessLarkCliRunner:
 
 
 class LarkCliProblemPublisher:
-    _LEGACY_PAGE_FIELDS: ClassVar[dict[str, str]] = {
-        "页面唯一ID": "text",
-        "图片名": "text",
-        "原始页面图片": "attachment",
-    }
-    _LEGACY_QUESTION_FIELDS: ClassVar[dict[str, str]] = {
-        "题目唯一ID": "text",
-        "页面唯一ID": "link",
-        "图片题目": "attachment",
-        "题干文本": "text",
-        "本地修订版本": "number",
-    }
-    _TARGET_PAGE_FIELDS: ClassVar[dict[str, str]] = {
-        "页面名称": "text",
-        "系统页面ID": "text",
-        "源文件哈希": "text",
-        "原始页面图片": "attachment",
-    }
-    _TARGET_QUESTION_FIELDS: ClassVar[dict[str, str]] = {
-        "题目名称": "text",
-        "系统题目ID": "text",
-        "所属错题页面": "link",
-        "图片题目": "attachment",
-        "题干图片": "attachment",
-        "题干文本": "text",
-        "本地修订版本": "number",
-    }
-
-    # Kept as a compatibility surface for older contract fixtures.
-    _PAGE_FIELDS = _LEGACY_PAGE_FIELDS
-    _QUESTION_FIELDS = _LEGACY_QUESTION_FIELDS
-
     def __init__(
         self,
         *,

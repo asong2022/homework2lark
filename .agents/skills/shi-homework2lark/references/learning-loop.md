@@ -29,6 +29,8 @@ Feedback distinguishes:
 
 The anonymous `learning_feedback.py` payload still rejects student name, class and ID. Question-level `典型错例` and `错误表现` remain read-only grouped-evidence lookups, and anonymous retry events append locally without rewriting them.
 
+Omit `variantNumber` for an original. A variant uses its positive catalog sequence under that original, including numbers above five. The five-item limit applies to each generation request. Preview and record verify the linked row and its unique source before appending anything. New events keep the resolved `variant_id` as evidence alongside the original `variant_number`. A historical number alone cannot identify a stable variant.
+
 When the teacher deliberately provides a whole-group result, the matching `错题记录` row may hold its current group state. A single identified student's retry event must never update a row shared by several students. Keep individual history locally, match both name and number against the class-scoped private roster, and pass the same event store into subsequent personal/class planning. Do not create one row per student or an independent student table.
 
 Example:
@@ -37,6 +39,7 @@ Example:
 {
   "questionId": "problem_xxx",
   "variantNumber": 2,
+  "occurredAt": "2026-07-14T10:30:00+08:00",
   "observedResponse": "把135°判断成锐角，并画成小于90°",
   "teacherJudgment": "角的大小与两边张开程度的表象仍混淆",
   "result": "incorrect",

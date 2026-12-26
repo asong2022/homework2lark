@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import sys
@@ -19,13 +18,15 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+import homework2lark as core  # noqa: E402
 import practice_sheet  # noqa: E402
+import retry_evidence  # noqa: E402
 
 PLAN_VERSION = "retry-feedback-plan-v2"
 LEGACY_PLAN_VERSION = "retry-feedback-plan-v1"
-EVENT_VERSION = "retry-feedback-event-v1"
-RESULTS = frozenset(("correct", "partial", "incorrect", "uncertain", "not_observed"))
-MASTERY_OPTIONS = frozenset(("未开始", "练习中", "需再练", "已掌握"))
+EVENT_VERSION = retry_evidence.BATCH_EVENT_VERSION
+RESULTS = retry_evidence.RESULTS
+MASTERY_OPTIONS = retry_evidence.MASTERY
 PAGE_CODE = re.compile(
     r"^(?P<batch>\d{8}-(?:0[1-9]|[1-9]\d))(?P<instance>-S\d{3})?-P(?P<page>[1-9]\d*)$"
 )
@@ -54,18 +55,7 @@ class RetryEvent:
 
     @property
     def event_id(self) -> str:
-        # 事件身份 = 批次、匿名实例、页码、Rxx、来源、观察事实、教师判断和时间。
-        # 姓名/学号不参与哈希：Sxxx 才是稳定身份，名单更正姓名不得让同一
-        # 事件生成新 ID 而追加重复行（retry-feedback.md 合约）。
-        identity = {
-            key: value
-            for key, value in asdict(self).items()
-            if key not in ("student_name", "student_number")
-        }
-        encoded = json.dumps(
-            identity, ensure_ascii=False, sort_keys=True, separators=(",", ":")
-        ).encode("utf-8")
-        return "retry_" + hashlib.sha256(encoded).hexdigest()[:24]
+        return retry_evidence.batch_event_id(asdict(self))
 
     def private(self) -> dict[str, Any]:
         return {"eventId": self.event_id, **asdict(self)}
@@ -304,7 +294,10 @@ def validate_plan(raw: object) -> dict[str, Any]:
     if raw.get("eventCount") != len(events) or len(events) != len(projections):
         raise RetryBatchError("再练计划计数不一致。")
     ids: set[str] = set()
+    legacy = raw["schemaVersion"] == LEGACY_PLAN_VERSION
+    canonical_events: list[dict[str, Any]] = []
     expected_projections: list[dict[str, Any]] = []
+    serialized_projections: list[dict[str, Any]] = []
     for event in events:
         if not isinstance(event, dict):
             raise RetryBatchError("再练事件结构无效。")
@@ -314,21 +307,22 @@ def validate_plan(raw: object) -> dict[str, Any]:
             normalized = RetryEvent(**payload)
         except TypeError as exc:
             raise RetryBatchError("再练事件字段无效。") from exc
-        if event_id != normalized.event_id or event_id in ids:
+        current_id = normalized.event_id
+        if current_id in ids or (
+            event_id != current_id
+            and not (legacy and event_id == retry_evidence.batch_event_id(payload, legacy=True))
+        ):
             raise RetryBatchError("再练事件稳定 ID 无效或重复。")
-        ids.add(event_id)
-        expected_projections.append(normalized.base_projection())
-    expected_for_version = expected_projections
-    if raw["schemaVersion"] == LEGACY_PLAN_VERSION:
-        expected_for_version = [
-            {
-                key: value
-                for key, value in item.items()
-                if key not in {"targetScope", "canUpdateBase"}
-            }
-            for item in expected_projections
-        ]
-    if projections != expected_for_version:
+        ids.add(current_id)
+        canonical_events.append(normalized.private())
+        projection = normalized.base_projection()
+        expected_projections.append(projection)
+        # Check the submitted projection against its original ID before upgrading it.
+        if legacy:
+            projection = {**projection, "eventId": event_id}
+            del projection["targetScope"], projection["canUpdateBase"]
+        serialized_projections.append(projection)
+    if projections != serialized_projections:
         raise RetryBatchError("再练计划 Base 投影与不可变事件不一致。")
     expected_needs_human = sum(1 for projection in expected_projections if projection["needsHuman"])
     needs_human_count = raw.get("needsHumanCount")
@@ -338,7 +332,12 @@ def validate_plan(raw: object) -> dict[str, Any]:
         or needs_human_count != expected_needs_human
     ):
         raise RetryBatchError("再练计划人工处理计数与事件不一致。")
-    return {**raw, "schemaVersion": PLAN_VERSION, "baseProjections": expected_projections}
+    return {
+        **raw,
+        "schemaVersion": PLAN_VERSION,
+        "events": canonical_events,
+        "baseProjections": expected_projections,
+    }
 
 
 def _write_new_json(path: Path, value: object) -> None:
@@ -358,27 +357,22 @@ def _write_new_json(path: Path, value: object) -> None:
             temporary.unlink()
 
 
-def append_events(plan: Mapping[str, Any], event_store: Path) -> tuple[int, int]:
+def append_events(plan: object, event_store: Path) -> tuple[int, int]:
+    validated = validate_plan(plan)
     destination = event_store.expanduser().resolve()
-    destination.parent.mkdir(parents=True, exist_ok=True)
     existing: set[str] = set()
     if destination.exists():
         try:
-            for line in destination.read_text(encoding="utf-8").splitlines():
-                if not line.strip():
-                    continue
-                value = json.loads(line)
-                if not isinstance(value, dict) or not isinstance(value.get("eventId"), str):
-                    raise ValueError("invalid event")
-                existing.add(value["eventId"])
-        except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
-            raise RetryBatchError("本地再练事件文件损坏，已停止写入。") from exc
+            existing = {event.event_id for event in retry_evidence.load_events(destination)}
+        except core.SkillError as exc:
+            raise RetryBatchError("本地再练历史无效或冲突，已停止写入。") from exc
 
     appended = 0
     duplicates = 0
     try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
         with destination.open("a", encoding="utf-8", newline="\n") as stream:
-            for event in plan["events"]:
+            for event in validated["events"]:
                 event_id = str(event["eventId"])
                 if event_id in existing:
                     duplicates += 1
@@ -433,15 +427,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "needsHumanCount": plan["needsHumanCount"],
             }
         else:
-            plan = validate_plan(_read_json(args.plan, "再练计划"))
+            raw_plan = _read_json(args.plan, "再练计划")
             if args.command == "validate":
+                plan = validate_plan(raw_plan)
                 result = {
                     "valid": True,
                     "eventCount": plan["eventCount"],
                     "needsHumanCount": plan["needsHumanCount"],
                 }
             else:
-                appended, duplicates = append_events(plan, args.event_store)
+                appended, duplicates = append_events(raw_plan, args.event_store)
                 result = {
                     "committed": True,
                     "eventsAppended": appended,

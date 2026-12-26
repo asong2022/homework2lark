@@ -490,3 +490,6 @@ class HealthResponse(ApiModel):
     ocr_provider: str
     region_detection_provider: str
     runtime_id: str
+    configuration_id: str
+    region_detection_ready: bool
+    ocr_configured: bool

@@ -579,6 +579,7 @@ class LarkPersonalPracticeGateway:
         self._schema_result: dict[str, core.JSONValue] | None = None
         self._group_student_options: frozenset[str] = frozenset()
         self._question_schema_cache: core.BaseSchema | None = None
+        self._skipped_variants: dict[str, int] = {}
         self._entries_by_question_cache: (
             dict[str, tuple[variant_catalog.CatalogEntry, ...]] | None
         ) = None
@@ -636,6 +637,10 @@ class LarkPersonalPracticeGateway:
         if self._entries_by_question_cache is None:
             grouped: dict[str, list[variant_catalog.CatalogEntry]] = {}
             for entry in self.catalog.list_entries():
+                if not entry.available_for_practice:
+                    key = entry.source_record_id
+                    self._skipped_variants[key] = self._skipped_variants.get(key, 0) + 1
+                    continue
                 grouped.setdefault(entry.source_record_id, []).append(entry)
             self._entries_by_question_cache = {
                 record_id: tuple(sorted(entries, key=lambda item: item.number))
@@ -786,6 +791,7 @@ class LarkPersonalPracticeGateway:
         for question_record_id, evidence in evidence_by_question.items():
             try:
                 original, variants = self._assets_for_question(question_record_id)
+                skipped += self._skipped_variants.get(question_record_id, 0)
                 bundles.append(
                     QuestionBundle(
                         original=original,

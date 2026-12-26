@@ -72,7 +72,7 @@ The question is the reusable asset and answer analysis is optional. A question-o
 
 Attachment upload uses `base +record-upload-attachment`; it is not an ordinary record CellValue. The row is created, its optional checked PNG is uploaded and read back, and the whole write fails if the declared local image cannot be materialized. Existing rows are never silently overwritten: an identical stable key is reused, an empty design intent may be filled, a conflicting stable key fails, and new content appends another row. Questions in one write request must also be unique after whitespace normalization; duplicate payload keys fail before any Base call, and an already-duplicated catalog stops instead of silently collapsing rows.
 
-The old `错题题目.变式题1～5` groups were verified against the independent table and deleted. `variant_catalog.py migrate-inline` now stops with `legacy_schema_removed` so an old Agent cannot recreate the retired workflow.
+The old `错题题目.变式题1～5` groups were verified against the independent table and deleted. Same-row write/attachment/read actions and `migrate-inline` are no longer CLI commands; argparse rejects them before any Base access. Use the independent catalog's `write`, `list-available` and `download-images`. Original read projections no longer expose the old always-zero diagram counters; inspect the actual variant attachment when needed. Historical data readers and old Base aliases remain supported separately.
 
 ## Retry Feedback Fields
 

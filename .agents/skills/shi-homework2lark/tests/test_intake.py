@@ -31,6 +31,7 @@ class FakeGateway:
             "database": "ok",
             "ocrProvider": self.ocr_provider,
             "regionDetectionProvider": self.detection_provider,
+            "regionDetectionReady": self.detection_provider == "yescan",
         }
 
     def upload(self, path: Path):
@@ -323,6 +324,20 @@ class IntakeServiceTest(unittest.TestCase):
             service.start(self.image(directory), "chat")
         self.assertEqual(captured.exception.code, "fake_provider_disabled")
         self.assertNotIn("upload", [call[0] for call in gateway.calls])
+
+    def test_automatic_selection_needs_real_config_before_upload(self):
+        for provider in ("manual", "yescan"):
+            gateway = FakeGateway(detection_provider=provider)
+            health = gateway.health()
+            gateway.health = lambda health=health: {**health, "regionDetectionReady": False}
+            service = intake.IntakeService(gateway)
+            self.assertFalse(service.health()["realChatDetectionReady"])
+            with tempfile.TemporaryDirectory() as tmp:
+                path = self.image(tmp)
+                with self.assertRaises(intake.SkillError):
+                    service.start(path, "chat")
+                self.assertNotIn("upload", [call[0] for call in gateway.calls])
+                self.assertEqual(service.start(path, "manual")["mode"], "manual")
 
     def test_revision_then_publish_has_no_second_review_step(self):
         gateway = FakeGateway()

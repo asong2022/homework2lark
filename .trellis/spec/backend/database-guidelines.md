@@ -53,6 +53,7 @@ Every downstream record keeps an explicit foreign key to its source. Deleting a 
 - Both `upgrade()` and `downgrade()` are required.
 - Test `upgrade head` on a fresh database and compare tables/constraints to ORM mappings. For destructive/rebuild migrations, also seed the previous revision with linked sample data and assert IDs/counts/foreign pointers after upgrade.
 - Never edit an applied migration after it is shared; add a new migration.
+- The online Alembic entry prepares a missing SQLite parent directory from its configured URL before connecting. Runtime read-only probes must not create the directory or an empty database. Test a fresh nested database path, not only an already existing temporary directory.
 
 ## Avoid
 

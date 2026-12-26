@@ -234,7 +234,8 @@ class IntakeService:
             "database": _string(health.get("database"), "database"),
             "ocrProvider": ocr_provider,
             "regionDetectionProvider": detection_provider,
-            "realChatDetectionReady": detection_provider != "fake",
+            "realChatDetectionReady": detection_provider == "yescan"
+            and health.get("regionDetectionReady") is True,
         }
 
     def start(self, path: Path, mode: str) -> dict[str, JSONValue]:
@@ -246,6 +247,11 @@ class IntakeService:
             self._require_real_detection_provider(
                 _string(health["regionDetectionProvider"], "regionDetectionProvider")
             )
+            if not health["realChatDetectionReady"]:
+                raise SkillError(
+                    "detection_not_configured",
+                    "自动框题尚未就绪。可直接手动框题，或配置 Yescan 并重启收题服务。",
+                )
         source = self.gateway.upload(path)
         asset_id = _string(source.get("assetId"), "assetId")
         source_manifest: dict[str, JSONValue] = {
@@ -451,6 +457,8 @@ class IntakeService:
                 "fake_provider_disabled",
                 "对话候选检测当前配置为测试 Provider；请启用真实检测 Provider 后重试。",
             )
+        if provider != "yescan":
+            raise SkillError("detection_not_configured", "当前不支持自动框题，请使用手动框题。")
 
     @staticmethod
     def _validate_image(path: Path) -> None:

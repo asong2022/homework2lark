@@ -29,3 +29,4 @@
 - Architecture and product docs remain consistent with task contracts and executable tests.
 - Keep `manual + frame` alongside `chat` and `single`; the optional 1–20-image batch wrapper covers only `chat/single`, saves per-item progress and never makes detection mandatory. Table fidelity and optional worksheet image scale follow Scenario H of the Skill contract.
 - Local launcher changes preserve existing `.env`, SQLite data, uploaded files and fixed ports. The OCR default remains hosted `PaddleOCR-VL-1.6`; missing credentials must be explained, never replaced with fabricated OCR output.
+- Replacements must retire unused commands/helpers and current instructions together; historical data compatibility is a separate responsibility. Follow the retirement scenario in the reliability contract, not an old Proposal as a second active workflow.

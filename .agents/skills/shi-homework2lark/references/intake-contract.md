@@ -55,7 +55,7 @@ intake_batch.py start --input <json-path> --state <json-path>
 intake_batch.py status --state <json-path>
 ```
 
-`start chat` checks the configured detection Provider before upload. OCR uses the API's configured real Provider; production configuration does not expose a Fake OCR option.
+Before image upload, `start --mode chat` requires `regionDetectionProvider=yescan` and `regionDetectionReady=true` from the running service. Provider configuration checks make no external requests. Manual framing and whole-image intake remain available without automatic detection or OCR.
 
 Manual frame input contains only:
 
@@ -129,7 +129,7 @@ For a complex table, the corrected text must preserve every readable title, head
 - Revision failure retains OCR and earlier revisions.
 - Publication rejection retains the revision and reports which required source/revision fact is missing.
 - Publication failure retains the corrected local asset. Retry the same problem ID; hidden IDs prevent duplicate questions and exact source-file hashes prevent the same image bytes from creating another page row.
-- Direct `intake.py start` returns `source_requires_page_images` for PDF/DOC/DOCX because `/assets` accepts images. The public Skill supports them by first using MinerU plus PDF/doc rendering to produce page images as defined in `source-routing.md`; never pretend the image API directly stored the original document.
+- Direct `intake.py start` returns `source_requires_page_images` for PDF/DOC/DOCX because `/assets` accepts images. Use available local/Agent rendering to produce page images as defined in `source-routing.md`; MinerU/structure extraction is optional. Never pretend the image API directly stored the original document.
 - Quark baseline/sync failure leaves the prior private state unchanged. Imported items resume downstream work from their stored public problem ID; baseline history never becomes pending on a later sync.
 - Ordinary batch intake preserves every item whose `created` state and session were atomically written. A retry returns `no_change` for those items and calls FastAPI only for `failed` or `pending`; state damage or input digest conflict stops before further uploads.
 

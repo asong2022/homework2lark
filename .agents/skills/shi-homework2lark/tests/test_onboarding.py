@@ -181,6 +181,7 @@ def _service(runner: FakeRunner, *, environment: dict[str, str] | None = None):
             "database": "current",
             "capabilities": {
                 "imageIntake": "ready",
+                "ocr": "optional_unconfigured",
                 "pdf": "requires_agent_renderer",
                 "word": "requires_agent_renderer",
             },
@@ -240,6 +241,8 @@ class OnboardingStateTests(unittest.TestCase):
             report = _service(FakeRunner()).check(repo_root=root, base_title="小学数学错题学习库")
             self.assertEqual(report["status"], "ready")
             self.assertEqual(report["nextAction"], "start_using")
+            # The root file has a token, but the actual service reports OCR unconfigured.
+            self.assertEqual(report["capabilities"]["ocr"], "optional_unconfigured")
 
     def test_duplicate_valid_bases_stop_without_guessing(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

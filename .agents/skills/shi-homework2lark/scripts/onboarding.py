@@ -168,19 +168,6 @@ def _data(envelope: Mapping[str, JSONValue]) -> dict[str, JSONValue]:
     return value
 
 
-def _dotenv(path: Path) -> dict[str, str]:
-    if not path.is_file():
-        return {}
-    values: dict[str, str] = {}
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        values[key.strip()] = value.strip().strip('"').strip("'")
-    return values
-
-
 def _safe_env_value(value: object, name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise OnboardingError(
@@ -292,8 +279,6 @@ class OnboardingService:
         except runtime_service.RuntimeServiceError as exc:
             raise OnboardingError(exc.code, exc.message, action=exc.action) from None
         title = _safe_title(base_title)
-        configuration = {**_dotenv(repo_root / ".env"), **self.environ}
-        ocr_ready = bool(configuration.get("PADDLEOCR_ACCESS_TOKEN", "").strip())
         self._check_lark_auth()
         candidates = self._resolve_candidates(title)
         if not candidates:
@@ -309,7 +294,6 @@ class OnboardingService:
         )
         report["capabilities"] = {
             **runtime.get("capabilities", {}),
-            "ocr": "configured" if ocr_ready else "optional_unconfigured",
             "aiVision": "ready",
             "teacherText": "ready",
         }

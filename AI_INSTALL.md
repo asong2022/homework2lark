@@ -81,6 +81,7 @@ python -X utf8 .agents/skills/shi-homework2lark/scripts/onboarding.py --repo-roo
 - `install_runtime`：补齐上述运行时；
 - `prepare_runtime`：执行 `onboarding.py --repo-root . prepare`，准备迁移及后台服务，不让教师手工启动；
 - `inspect_runtime`：只检查对应的本地服务，不按端口盲目终止其他程序；
+- `restart_runtime` 表示本仓库的服务还未加载当前配置。先确认进程归属，重启对应服务后再执行 `prepare` 和 `verify`。`capabilities.realChatDetectionReady` 为假时仍可手动框题或用单题截图。
 - OCR 是可选能力；教师明确需要时才询问 PaddleOCR / AI Studio Token；
 - `authorize_lark`：运行 `lark-cli auth login`，让教师完成一次用户授权；
 - `init_base`：运行内置模板初始化；

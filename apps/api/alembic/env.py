@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from logging.config import fileConfig
+from pathlib import Path
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
@@ -38,6 +39,9 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
+
+    if connectable.dialect.name == "sqlite" and connectable.url.database not in (None, ":memory:"):
+        Path(connectable.url.database).parent.mkdir(parents=True, exist_ok=True)
 
     with connectable.connect() as connection:
         context.configure(

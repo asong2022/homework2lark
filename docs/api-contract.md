@@ -119,7 +119,8 @@ Hash 只用于提示重复，不自动合并/替换 SourceAsset。
 
 ### `GET /health`
 
-- `200`: API/数据库基本状态、当前 Provider 名称与 `runtimeId`（仓库和数据库配置的短摘要）；不触发推理、不暴露配置/路径/密钥。引导工具另行检查迁移 head，不能把一个 HTTP 200 当成录题就绪。
+- `200` 返回 API 和数据库状态、已加载的 Provider 名称、仓库与数据库身份 `runtimeId`、启动配置标识 `configurationId`、自动框题能力 `regionDetectionReady` 和 `ocrConfigured`。响应不回显配置值、路径或密钥。能力检查只验证本地配置或依赖，不加载模型、不验证云端授权。
+- 引导工具对比当前生效配置与服务已加载的配置，另行检查迁移 head。相同实例尚未加载新配置时返回 `runtime_configuration_changed`，下一步为 `restart_runtime`。新旧服务混用时应先更新并重启同一仓库的服务。
 
 ## 4. 请求一致性与重试
 

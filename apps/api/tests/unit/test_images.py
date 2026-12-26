@@ -8,7 +8,7 @@ from tests.conftest import image_bytes
 
 from mistake_notebook_api.application.images import (
     NormalizedBoundingBox,
-    crop_image,
+    crop_images,
     inspect_image,
     to_pixel_bbox,
 )
@@ -56,9 +56,9 @@ def test_exif_orientation_controls_metadata_and_crop() -> None:
     metadata = inspect_image(data, max_pixels=10_000)
     assert (metadata.width, metadata.height) == (10, 20)
 
-    cropped = crop_image(
+    [cropped] = crop_images(
         data,
-        BoundingBox(0, 0, 10, 10),
+        [BoundingBox(0, 0, 10, 10)],
         expected_width=10,
         expected_height=20,
     )

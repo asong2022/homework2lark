@@ -12,42 +12,48 @@ powershell -ExecutionPolicy Bypass -File scripts/start-local.ps1 `
   [-TimeoutSeconds 10..600]
 ```
 
-Runtime command:
+Shared runtime entry:
 
 ```text
-uv run --directory apps/api uvicorn --app-dir src mistake_notebook_api.main:app --reload --port 8000
+runtime_service.py prepare --repo-root <repo> [--timeout-seconds 1..600]
+runtime_service.py prepare-db --repo-root <repo>
+runtime_service.py check --repo-root <repo>
 ```
 
 ## 3. Contracts
 
-- `bootstrap` is the teacher-facing path: validate `uv`, preserve or create `.env`, synchronize API dependencies when `uv.lock` changes, migrate the database, start one visible API log window, wait for `/api/v1/health`, and report that the teacher can return to the AI conversation.
-- `prepare` performs dependency synchronization and migration without starting a service.
-- `api` starts the foreground API process and leaves its log visible.
-- Port 8000 is fixed. The launcher never kills an existing listener or silently chooses another port.
+- `bootstrap` is the teacher-facing path: preserve/create `.env`, incrementally sync runtime dependencies and delegate to `runtime_service.py prepare`. The shared helper checks migration head and repository/database identity, starts a hidden service if absent, and reuses an already matching healthy service. `TimeoutSeconds` is forwarded as the real startup deadline.
+- `prepare` syncs dependencies and delegates to `prepare-db`, reusing the same port/migration protections without spawning an API. A matching already running service may remain running.
+- `api` is an explicit developer foreground/`--reload` mode, not a second teacher bootstrap implementation. Do not launch a new PowerShell window for teacher bootstrap.
+- The Windows wrapper uses fixed port 8000. It never kills another listener or silently chooses a port; the shared helper may accept an explicit test port.
 - Existing `.env`, SQLite data, storage, uploads and credentials are preserved. A missing `.env` is copied from `.env.example`, whose OCR default is hosted `PaddleOCR-VL-1.6`.
-- Dependency preparation is keyed by the SHA-256 of `apps/api/uv.lock` and uses `uv sync --all-groups --inexact`, preserving any installed optional local OCR dependencies; no Node/npm or root JavaScript workspace is installed.
+- Dependency preparation uses `uv sync --locked --no-dev --extra documents --inexact`. uv owns incremental synchronization; do not add a second lock-marker cache that can miss an extra. Existing optional OCR packages are preserved and developer tools are not required for teacher startup.
+- The PowerShell script retains UTF-8 BOM for Windows PowerShell 5.1, whose default decoding otherwise corrupts Chinese strings and may fail parsing. Python JSON runs with UTF-8.
 
 ## 4. Validation & Error Matrix
 
 | Condition | Result | Existing data |
 |---|---|---|
 | `uv` missing | clear install hint | unchanged |
-| port 8000 occupied in bootstrap | stop before spawn | unchanged |
+| matching healthy service on port 8000 | reuse after shared head/identity check | unchanged |
+| matched repository/database, changed or missing configuration marker | `runtime_configuration_changed` requiring `restart_runtime` | no duplicate spawn or automatic termination |
+| unknown or stale occupied port | stop before migration/spawn; no process killed | unchanged |
 | dependency sync fails | non-zero exit with visible reason | `.env`/data retained |
 | migration fails | non-zero exit; API not started | database file retained for diagnosis |
-| API exits or health times out | identify API failure and log window | data/storage retained |
+| API exits or health times out | shared runtime reports failure and stops only its own new process | data/storage retained |
 
 ## 5. Good / Base / Bad Cases
 
-- Good: a first-time user launches bootstrap, dependencies and migrations complete, one API window opens, health passes, and the terminal says to return to the AI conversation.
-- Base: an experienced Agent uses `prepare`, then manages the API process itself.
+- Good: first bootstrap prepares a matching hidden API; a second bootstrap reuses it without a duplicate process.
+- Base: `prepare` reaches migration head but leaves the port free; the Agent later starts the same runtime.
 - Bad: require Node/npm, start a browser, recreate `.env`, delete data, start a removed Web service, or silently use a different port.
 
 ## 6. Tests Required
 
 - Parse the script with PowerShell and confirm only `bootstrap|api|prepare` are accepted.
-- Run `prepare` in a disposable environment and verify the migration reaches head without changing an existing `.env`.
-- Start bootstrap in a disposable environment and assert `/api/v1/health` succeeds.
+- Run `prepare` in a disposable checkout with spaces/Chinese path and verify migration head, unchanged `.env`, and no new listener.
+- Run shared runtime startup in an isolated database and assert matching health, real image/revision HTTP behavior, and repeated-prepare process reuse.
+- Test occupied-port protection for both full and database-only preparation. Parse with Windows PowerShell rather than assuming UTF-8-aware pwsh is equivalent.
 - Run backend quality gates after launcher/config changes.
 
 ## 7. Wrong vs Correct
@@ -61,5 +67,5 @@ install npm workspace -> start API + removed Web -> open browser
 Correct:
 
 ```text
-preserve config/data -> sync API -> migrate -> start API -> return to Agent conversation
+preserve config/data -> uv sync runtime -> shared prepare/identity/health -> reuse or hidden API
 ```

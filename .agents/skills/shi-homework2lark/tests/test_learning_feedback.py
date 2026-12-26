@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL_ROOT / "scripts"
@@ -135,7 +136,57 @@ def payload(**overrides):
 class LearningFeedbackTests(unittest.TestCase):
     def setUp(self):
         self.gateway = MemoryGateway()
-        self.service = feedback.FeedbackService(self.gateway)
+        self.variants = Mock()
+        self.variant_fields = {
+            "变式序号": 1,
+            "来源错题": [{"id": "rec_1"}],
+            "系统变式ID": "variant:v1:fixture",
+        }
+        self.variants.get_record.return_value = core.BaseRecord("variant_1", self.variant_fields)
+        self.service = feedback.FeedbackService(self.gateway, variants=self.variants)
+
+    def test_sixth_variant_records_the_linked_stable_id(self):
+        import retry_evidence
+
+        self.variant_fields["变式序号"] = 6
+        event = payload(variantNumber=6)
+        preview = self.service.preview("rec_1", event)
+        self.assertEqual(preview["variantId"], "variant:v1:fixture")
+        with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:
+            log = Path(tmp) / "events.jsonl"
+            result = self.service.record("rec_1", event, os.path.relpath(log))
+            self.assertEqual(result["eventId"], preview["eventId"])
+            (row,) = retry_evidence.load_events(log)
+            self.assertEqual(row.variant_id, "variant:v1:fixture")
+            self.assertEqual(row.private()["variantNumber"], 6)
+            legacy = json.loads(log.read_text("utf-8"))
+            del legacy["variant_id"]
+            old = retry_evidence.parse_event(legacy)
+            self.assertEqual(old.private()["variantNumber"], 6)
+            self.assertIsNone(old.variant_id)
+
+    def test_variant_resolution_precedes_any_mutation(self):
+        with tempfile.TemporaryDirectory(dir=Path.cwd()) as tmp:
+            log = Path(tmp) / "events.jsonl"
+            for number, source in ((2, "rec_1"), (1, "other")):
+                self.variant_fields["来源错题"] = [{"id": source}]
+                with self.assertRaises(core.SkillError):
+                    self.service.record(
+                        "rec_1", payload(variantNumber=number), os.path.relpath(log)
+                    )
+            self.variant_fields["来源错题"] = [{"id": "rec_1"}]
+            self.gateway.record.fields[core.REVERSE_VARIANT_LINK_FIELD].append({"id": "other"})
+            with self.assertRaises(core.SkillError):
+                self.service.record("rec_1", payload(), os.path.relpath(log))
+            self.assertFalse(log.exists())
+        self.assertIsNone(self.gateway.record.fields.get("掌握状态"))
+
+    def test_original_needs_no_catalog_and_invalid_numbers_fail_locally(self):
+        self.service.preview("rec_1", payload(variantNumber=None))
+        self.variants.get_record.assert_not_called()
+        for value in (True, -1, 0, 1.5, "6"):
+            with self.assertRaises(core.SkillError):
+                payload(variantNumber=value)
 
     def test_preview_is_read_only_and_separates_evidence(self):
         before = copy.deepcopy(self.gateway.record.fields)

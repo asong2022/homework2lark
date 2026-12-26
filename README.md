@@ -126,11 +126,11 @@ python -X utf8 .agents/skills/shi-homework2lark/scripts/doctor.py
 
 API 健康检查：`http://127.0.0.1:8000/api/v1/health`。架构和开发约定从 [docs/index.md](./docs/index.md) 与 [.trellis/spec/](./.trellis/spec/) 开始。
 
-Agent 的跨平台服务入口是 `python -X utf8 .agents/skills/shi-homework2lark/scripts/onboarding.py --repo-root . prepare`；`verify` 会验证迁移和服务身份，不只检查依赖是否安装。
+Agent 的跨平台服务入口是 `python -X utf8 .agents/skills/shi-homework2lark/scripts/onboarding.py --repo-root . prepare`。`verify` 会核对迁移、服务身份和实际加载的配置。更换识别方式或凭据后若提示 `restart_runtime`，先确认服务归属，再重启本仓库的收题服务。没有启用自动框题时仍可由教师点名题号或提供单题截图。
 
 正式源码以 `main` 为基线开发；Skill 包和安装副本由本仓库生成，不在发布镜像中独立修功能。旧私有历史不合并到公开发布。
 
-Windows 本机也可运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-local.ps1`，只准备并启动 API，不打开网页，不覆盖已有 `.env` 或业务数据。
+Windows 本机也可运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-local.ps1`。它安装必要运行依赖后复用同一托管服务准备逻辑，不开网页或新窗口，不覆盖已有 `.env` 或业务数据；重复运行会复用匹配服务。`-Mode prepare` 只准备依赖和数据库，不新启 API；开发者需要前台日志与热重载时才使用 `-Mode api`。
 
 质量门：
 

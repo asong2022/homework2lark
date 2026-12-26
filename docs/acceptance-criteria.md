@@ -28,7 +28,7 @@
 
 ## AC-007 人工修订立即成为当前版本
 
-**Given** 属于同一区域的 OCR run 和非空教师确认文本，**When** 保存，**Then** 新增递增 `ProblemRevision` 并立即更新 `ProblemAsset.current_revision_id`，无需第二次审核调用。
+**Given** 非空教师确认文本与真实 `recognitionSource`，**When** 保存，**Then** 新增递增 `ProblemRevision` 并立即更新当前修订，无需第二次审核。`ocr` 必须引用本区域真实成功运行，`ai_vision/teacher` 可无 OCR；任何显式引用都须有效，不创建占位运行。
 
 ## AC-008 修订不覆盖 OCR
 
@@ -44,7 +44,7 @@
 
 ## AC-011 有效当前修订可以发布
 
-**Given** 当前修订非空且 source、region、crop、OCR 依据完整，**When** 明确发布，**Then** 创建或更新同一 `ProblemPublication` 并按稳定 ID 幂等同步飞书，不读取审核状态或审核时间。
+**Given** 当前修订非空且 source、region、crop 与声明的识别依据完整，**When** 明确发布，**Then** 幂等同步飞书，不读取审核状态或审核时间，不要求 AI/教师修订先调用 OCR；未知 Base 手改在任何远端修改前报内容冲突。
 
 ## AC-012 problemId 完整重读
 
@@ -53,6 +53,8 @@
 ## AC-013 数据迁移保全
 
 **Given** 0004 数据库已包含 source、region、OCR、revision、旧题目聚合和 publication，**When** 升级 0005，**Then** 业务记录数量、公开 problem ID、当前修订和发布远端指针保持不变，旧审核表退出运行时 Schema。
+
+**Given** 既有 OCR 修订，**When** 升级 0006，**Then** 旧识别引用与 ID 保留、来源回填为 `ocr`，AI/教师新修订可空引用；存在非 OCR 修订时拒绝有损降级，而不是删除或伪造证据。
 
 ## AC-014 飞书字段收敛
 
@@ -105,6 +107,10 @@
 **Given** 教师明确要求将练习纸题图缩小到 70%，**When** 生成个人或班级练习纸，**Then** v2 manifest 传递 `layout.imageScalePercent=70`，仅缩放原有图片上限且不拉伸放大，文字与自然分页不变；默认不写 `layout`。
 
 ## 补充质量标准
+
+- 首用、Windows 默认启动和重复准备都核对同一套迁移/API 身份与健康规则；数据库只准备模式不启动新服务，已匹配服务被复用，未知端口不被终止或迁移。
+- 原题 CLI 仅暴露有效读取和校验动作；退役的同行变式写入、附图、读取及重复迁移命令在参数解析阶段拒绝，不能触发 Base 访问。
+- 当前安装与贡献文档不要求已删除的 Web/JavaScript workspace；历史 Proposal 不充当当前安装步骤。
 
 - Provider raw NumPy 值必须可 JSON 序列化。
 - 文件/数据库补偿只删除本次失败步骤写入的文件，不删除既有 source/crop。

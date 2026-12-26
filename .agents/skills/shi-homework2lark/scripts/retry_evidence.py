@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -19,6 +21,32 @@ import homework2lark as core  # noqa: E402
 RESULTS = frozenset(("correct", "partial", "incorrect", "uncertain", "not_observed"))
 OBSERVABLE = frozenset(("correct", "partial", "incorrect"))
 MASTERY = frozenset(("未开始", "练习中", "需再练", "已掌握"))
+BATCH_EVENT_VERSION = "retry-feedback-event-v1"
+
+
+def batch_event_id(event: Mapping, *, legacy: bool = False) -> str:
+    """The 2.3.0 archive included roster labels. Subsequent writers use the batch instance."""
+    excluded = {"eventId", "schemaVersion"}
+    if not legacy:
+        excluded.update(("student_name", "student_number"))
+    identity = {key: value for key, value in event.items() if key not in excluded}
+    encoded = json.dumps(
+        identity, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return "retry_" + hashlib.sha256(encoded).hexdigest()[:24]
+
+
+def _history_id(raw: dict) -> str:
+    stored = _text(raw.get("eventId"))
+    # Older external IDs and anonymous single-question events are opaque.
+    if raw.get("schemaVersion") != BATCH_EVENT_VERSION or not re.fullmatch(
+        r"retry_[0-9a-f]{24}", stored
+    ):
+        return stored
+    current = batch_event_id(raw)
+    if stored != current and stored != batch_event_id(raw, legacy=True):
+        raise core.SkillError("invalid_retry_history", "再练历史 ID 与观察内容不一致。")
+    return current
 
 
 def _text(value: object, *, optional: bool = False) -> str:
@@ -59,6 +87,8 @@ class RetryEvidence:
     teacher_judgment: str
     mastery: str | None
     occurred_at: str
+    page_number: int | None = None
+    variant_number: int | None = None
 
     @property
     def time(self) -> datetime:
@@ -80,6 +110,7 @@ class RetryEvidence:
             "eventId": self.event_id,
             "questionId": self.question_id,
             "variantId": self.variant_id,
+            "variantNumber": self.variant_number,
             "result": self.result,
             "observedResponse": self.observed_response,
             "markEvidence": self.mark_evidence,
@@ -90,7 +121,7 @@ class RetryEvidence:
 
 
 def parse_event(raw: object) -> RetryEvidence:
-    if not isinstance(raw, dict) or raw.get("schemaVersion") not in (1, "retry-feedback-event-v1"):
+    if not isinstance(raw, dict) or raw.get("schemaVersion") not in (1, BATCH_EVENT_VERSION):
         raise core.SkillError("invalid_retry_history", "再练历史版本不支持。")
     result = _text(raw.get("result"))
     mastery = raw.get("mastery")
@@ -101,13 +132,19 @@ def parse_event(raw: object) -> RetryEvidence:
         raise core.SkillError("invalid_retry_history", "再练结果或掌握状态无效。")
     if mastery == "已掌握" and not judgment:
         raise core.SkillError("invalid_retry_history", "已掌握结论缺少教师判断。")
-    identified = raw.get("schemaVersion") == "retry-feedback-event-v1"
+    identified = raw.get("schemaVersion") == BATCH_EVENT_VERSION
     name = _text(raw.get("student_name"), optional=True) if identified else ""
     number = _text(raw.get("student_number"), optional=True) if identified else ""
     occurred = _text(raw.get("observed_at") or raw.get("occurred_at"))
     _time(occurred)
+    page = raw.get("page_number")
+    if page is not None and (type(page) is not int or page < 1):
+        raise core.SkillError("invalid_retry_history", "再练记录页码无效。")
+    variant_number = raw.get("variant_number")
+    if variant_number is not None and (type(variant_number) is not int or variant_number < 1):
+        raise core.SkillError("invalid_retry_history", "再练记录变式序号无效。")
     return RetryEvidence(
-        event_id=_text(raw.get("eventId")),
+        event_id=_history_id(raw),
         question_id=_text(raw.get("question_id")),
         variant_id=_text(raw.get("variant_id"), optional=True) or None,
         student_name=name or None,
@@ -121,6 +158,8 @@ def parse_event(raw: object) -> RetryEvidence:
         teacher_judgment=judgment,
         mastery=mastery,
         occurred_at=occurred,
+        page_number=page,
+        variant_number=variant_number,
     )
 
 

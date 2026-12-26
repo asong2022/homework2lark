@@ -45,7 +45,7 @@ Skill 有三个图片入口，上传后共用同一个 `SourceAsset`：
 → 当前全部 pending 逐题下载到临时文件
 → 复用 single 入口创建 SourceAsset、完整区域和 ProblemAsset
 → 删除临时文件
-→ 后续 OCR、修订和发布流程保持不变
+→ 后续按需识别、修订和发布流程保持不变
 
 教师只说“查看/列出新增题”
 → sync 只把未见 ID 记为 pending
@@ -83,7 +83,7 @@ Agent 人工框题是默认主线，自动检测不是必经步骤。Yescan Adap
 
 ```text
 ProblemRegion
-→ Skill 对每个已保存题目分别调用 OCR API（按顺序，局部失败不撤销其他题）
+→ 仅在选择 OCR 路径时逐题调用 OCR API（局部失败不撤销其他题）
 → create OCRRun(running) and commit attempt
 → StorageAdapter.read(crop)
 → configured OCRProvider.recognize(OCRInput)

@@ -86,17 +86,6 @@ def to_pixel_bbox(
     return BoundingBox(left, top, width, height)
 
 
-def crop_image(
-    data: bytes, bbox: BoundingBox, *, expected_width: int, expected_height: int
-) -> bytes:
-    return crop_images(
-        data,
-        [bbox],
-        expected_width=expected_width,
-        expected_height=expected_height,
-    )[0]
-
-
 def crop_images(
     data: bytes,
     bboxes: list[BoundingBox],

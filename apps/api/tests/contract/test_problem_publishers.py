@@ -15,6 +15,34 @@ from mistake_notebook_api.domain.publication import (
 )
 from mistake_notebook_api.infrastructure.publication.lark_cli import LarkCliProblemPublisher
 
+LEGACY_PAGE_FIELDS = {
+    "页面唯一ID": "text",
+    "图片名": "text",
+    "原始页面图片": "attachment",
+}
+LEGACY_QUESTION_FIELDS = {
+    "题目唯一ID": "text",
+    "页面唯一ID": "link",
+    "图片题目": "attachment",
+    "题干文本": "text",
+    "本地修订版本": "number",
+}
+TARGET_PAGE_FIELDS = {
+    "页面名称": "text",
+    "系统页面ID": "text",
+    "源文件哈希": "text",
+    "原始页面图片": "attachment",
+}
+TARGET_QUESTION_FIELDS = {
+    "题目名称": "text",
+    "系统题目ID": "text",
+    "所属错题页面": "link",
+    "图片题目": "attachment",
+    "题干图片": "attachment",
+    "题干文本": "text",
+    "本地修订版本": "number",
+}
+
 
 def _envelope(data: dict[str, JsonValue]) -> dict[str, JsonValue]:
     return {"ok": True, "data": data}
@@ -93,17 +121,9 @@ class ScriptedRunner:
         if command == "+field-list":
             table_id = call[call.index("--table-id") + 1]
             if self.schema == "target":
-                expected = (
-                    LarkCliProblemPublisher._TARGET_PAGE_FIELDS
-                    if table_id == "tbl_pages"
-                    else LarkCliProblemPublisher._TARGET_QUESTION_FIELDS
-                )
+                expected = TARGET_PAGE_FIELDS if table_id == "tbl_pages" else TARGET_QUESTION_FIELDS
             else:
-                expected = (
-                    LarkCliProblemPublisher._LEGACY_PAGE_FIELDS
-                    if table_id == "tbl_pages"
-                    else LarkCliProblemPublisher._LEGACY_QUESTION_FIELDS
-                )
+                expected = LEGACY_PAGE_FIELDS if table_id == "tbl_pages" else LEGACY_QUESTION_FIELDS
             return _fields(expected)
         if command == "+record-list":
             table_id = call[call.index("--table-id") + 1]

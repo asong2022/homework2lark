@@ -10,7 +10,7 @@
 - 不为未来能力提前引入微服务、队列、向量数据库或学生账号系统。
 - 新增外部 Provider 时，业务层只能依赖统一接口。
 
-项目约束位于 `.trellis/spec/`。修改跨层字段或流程前，请同时检查 API、OpenAPI、前端契约、持久化映射和测试。
+项目约束位于 `.trellis/spec/`。修改跨层字段或流程前，请同时检查 API、OpenAPI、Skill 客户端、持久化映射和测试。当前决策见 ADR 中标记为 Accepted 的条目；Superseded 条目和历史 Proposal 不构成现行执行指令。
 
 ## 隐私门槛
 
@@ -26,21 +26,22 @@
 ## 本地检查
 
 ```powershell
-uv run --directory apps/api pytest
-uv run --directory apps/api ruff check .
-uv run --directory apps/api ruff format --check .
-uv run --directory apps/api mypy src
-
-npm run lint:web
-npm run typecheck:web
-npm run test:web
-npm run build:web
-
-python -m unittest discover -s .agents/skills/shi-homework2lark/tests -p "test_*.py"
-python .agents/skills/shi-homework2lark/scripts/package_bundle.py verify --package artifacts/skills/shi-homework2lark.skill
+uv sync --directory apps/api --group dev --extra documents --inexact
+uv run --inexact --directory apps/api pytest
+uv run --inexact --directory apps/api ruff check .
+uv run --inexact --directory apps/api ruff format --check .
+uv run --inexact --directory apps/api mypy src
+uv run --inexact --directory apps/api --extra documents python -m unittest discover -s ../../.agents/skills/shi-homework2lark/tests -p "test_*.py"
+uv run --inexact --directory apps/api python ../../.agents/skills/shi-homework2lark/scripts/package_bundle.py verify --package ../../artifacts/skills/shi-homework2lark.skill
 ```
 
-涉及浏览器流程时，再运行 `npm run test:e2e`。
+仓库没有浏览器工作台或 JavaScript workspace。运行时变更使用隔离的数据库/API 启动集成测试；Windows 启动器还需在 Windows PowerShell 下验证。开发者要前台热重载时显式使用 `scripts/start-local.ps1 -Mode api`，教师默认启动复用隐藏的托管服务。
+
+## 架构退役必须闭环
+
+新路径可用不代表旧路径已退役。替代一个能力时，同时处理调用方、命令帮助、无消费者的实现和当前文档；没有数据消费者的动作从 CLI 删除，在参数解析阶段拒绝。不要留下只会报错却仍被当作正常能力列出的命令，或用恒零字段假装仍能提供统计。
+
+旧数据库迁移、已打印练习的 manifest、反馈事件和仍被教师 Base 使用的格式属于数据兼容，不随旧命令一起删除。测试夹具由测试目录持有，不为旧测试在生产类上保留字段定义。
 
 ## Pull Request
 

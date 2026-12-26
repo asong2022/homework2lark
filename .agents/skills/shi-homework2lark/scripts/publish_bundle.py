@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from doctor import BundleContractError, load_bundle
-from package_bundle import PackageError, collect_files
+from package_bundle import PackageError, distribution_files
 
 
 class PublishError(ValueError):
@@ -66,7 +66,7 @@ def sync_to_root(
     if not target_root.is_dir():
         raise PublishError("target Skill root is missing")
     manifest = load_bundle(source)
-    files = collect_files(source, manifest)
+    files = distribution_files(source, manifest)
     source_hashes = tree_hashes(source, files)
     destination = target_root / manifest["name"]
     if destination.parent != target_root or destination.name != "shi-homework2lark":
